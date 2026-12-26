@@ -1108,17 +1108,22 @@ impl App {
     fn wallpaper_glass(&self) -> bool {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())
     }
+    /// The strip behind the bar takes the wallpaper even where the rest of the glass is live.
+    fn live_strip(&self) -> bool {
+        self.st.cfg.bar.filled && !self.solid() && !self.wallpaper_glass()
+    }
     pub fn restyle(&mut self) {
         let solid = self.solid();
-        let use_wall = self.wallpaper_glass();
+        let (use_wall, strip) = (self.wallpaper_glass(), self.live_strip());
         for s in &mut self.screens {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall);
-            let _ = s.restyle(&self.st, self.motion, solid, wall);
+            let below = self.walls.get(&s.m.id).filter(|_| strip);
+            let _ = s.restyle(&self.st, self.motion, solid, wall, below);
         }
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = if self.wallpaper_glass() || self.live_strip() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
     }
@@ -1941,6 +1946,10 @@ impl App {
             if was.look.glass != now.look.glass {
                 self.wallpaper();
             }
+            self.after(Tick::Restyle, 25);
+        }
+        if was.bar.filled != now.bar.filled {
+            self.wallpaper();
             self.after(Tick::Restyle, 25);
         }
         if was.general.size != now.general.size || was.bar.edge != now.bar.edge || was.bar.all_screens != now.bar.all_screens {

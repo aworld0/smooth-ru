@@ -139,6 +139,9 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The strip behind the whole bar, when that is wanted: its place, what is seen through it, and the tint.
     floor: [SpriteVisual; 3],
+    /// The wallpaper seen through it. Windows blurs only what has changed when it blurs live, and on something this wide
+    /// the pieces show wherever anything opens above.
+    below: Option<Layer>,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
     panels: ContainerVisual,
@@ -213,6 +216,7 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             floor,
+            below: None,
             bars,
             panels,
             touch,
@@ -257,14 +261,20 @@ impl Overlay {
         (x as f32 / self.scale, y as f32 / self.scale)
     }
 
-    /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
-    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
+    /// `wall`: glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour. `below`: the same
+    /// picture for the strip behind the bar, when only the rest is live.
+    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>, below: Option<&Rc<Bitmap>>) -> Result<()> {
+        let picture = |b: &Rc<Bitmap>| -> Result<Layer> {
+            let l = self.gfx.layer()?;
+            l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
+            l.stretch()?;
+            Ok(l)
+        };
+        self.below = below.map(picture).transpose()?;
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
             Some(b) => {
-                let l = self.gfx.layer()?;
-                l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
-                l.stretch()?;
+                let l = picture(b)?;
                 let brush = l.brush().cast()?;
                 self.wall = Some(l);
                 Backdrop::Wallpaper(brush)
@@ -291,17 +301,29 @@ impl Overlay {
         root.SetSize(Vector2 { X: w, Y: h })?;
         tint.SetSize(Vector2 { X: w, Y: h })?;
         // The wallpaper is drawn as if the pane were the whole screen.
-        let whole = matches!(self.style.backdrop, Backdrop::Wallpaper(_));
+        let whole = self.below.is_some() || matches!(self.style.backdrop, Backdrop::Wallpaper(_));
         pane.SetOffset(Vector3 { X: 0.0, Y: if whole { -y } else { 0.0 }, Z: 0.0 })?;
         pane.SetSize(Vector2 { X: w, Y: if whole { self.m.h as f32 } else { h } })?;
-        root.SetIsVisible(on)
+        root.SetIsVisible(on)?;
+        // On a strip of the same glass a shadow is only dirt, and what is behind has been blurred already. What has grown
+        // into a panel lies above other things.
+        let solid = matches!(self.style.backdrop, Backdrop::Solid);
+        for (_, s) in &self.bar {
+            let flat = on && matches!(s.what, What::Island(_));
+            s.glass.shade(!flat)?;
+            s.glass.own(!flat || solid)?;
+        }
+        Ok(())
     }
     /// The same glass as the islands, but clearer, so that they stand out.
     fn paint_floor(&self, st: &State) -> Result<()> {
         let (c, p) = (&self.gfx.compositor, &st.pal);
         let solid = p.solid.mix(smooth_core::color::Color::BLACK, if p.dark { 0.4 } else { 0.1 });
         let [_, pane, tint] = &self.floor;
-        pane.SetBrush(&self.style.brush(c, p, solid)?)?;
+        match &self.below {
+            Some(l) => pane.SetBrush(&GlassStyle::vivid(c, p, &l.brush().cast()?)?)?,
+            None => pane.SetBrush(&self.style.brush(c, p, solid)?)?,
+        }
         let col = p.tint.1.alpha(p.tint.1.a * 0.5);
         tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
         tint.SetIsVisible(!matches!(self.style.backdrop, Backdrop::Solid))?;
@@ -331,7 +353,6 @@ impl Overlay {
 
     /// Bring everything on this screen in line with the state.
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
-        self.lay_floor(st)?;
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
@@ -408,10 +429,7 @@ impl Overlay {
                 }
             }
         }
-        // On a strip of the same glass a shadow is only dirt. What has grown into a panel lies above other things.
-        for (_, s) in &self.bar {
-            s.glass.shade(!st.cfg.bar.filled || !matches!(s.what, What::Island(_)))?;
-        }
+        self.lay_floor(st)?;
         for (i, s) in old {
             s.glass.pop_out(motion.popover())?;
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);
@@ -465,6 +483,10 @@ impl Overlay {
                 }
                 (None, None) => {}
             }
+        }
+        // A name is too small for the shadow of a panel.
+        if let Some(s) = &self.tip {
+            s.glass.shade(!matches!(s.what, What::Tip(_)))?;
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
         if self.cargo.is_none() {

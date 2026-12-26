@@ -57,17 +57,20 @@ impl GlassStyle {
         nine.SetSource(layer.brush())?;
         Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
     }
+    /// Raw blur washes colours out; put some life back.
+    pub fn vivid(c: &Compositor, p: &Palette, behind: &CompositionBrush) -> Result<CompositionBrush> {
+        let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+        let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+        let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+        brush.SetSourceParameter(h!("behind"), behind)?;
+        brush.cast()
+    }
     /// What is seen through the glass, or `solid` where nothing is.
     pub fn brush(&self, c: &Compositor, p: &Palette, solid: Color) -> Result<CompositionBrush> {
         match &self.backdrop {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    return brush.cast();
+                    return Self::vivid(c, p, &behind.cast()?);
                 }
                 c.CreateColorBrushWithColor(ui_color(solid))?.cast()
             }
@@ -222,6 +225,10 @@ impl Glass {
     /// Whether it throws a shadow on what lies below.
     pub fn shade(&self, on: bool) -> Result<()> {
         self.shadow.SetIsVisible(on)
+    }
+    /// Whether it has a background of its own, or only tints the glass it lies on.
+    pub fn own(&self, on: bool) -> Result<()> {
+        self.backdrop.SetIsVisible(on)
     }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
