@@ -38,18 +38,38 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    let at = |seat: i8| items.iter().filter(|i| st.cfg.bar.seat(i.kind) == seat).copied().collect::<Vec<_>>();
-    let mut placed = rows([&at(-1), &at(0), &at(1)], ctx.w, GAP, MARGIN);
+    let bar = &st.cfg.bar;
+    // At the end of the row, the button for the desktop goes to the corner, where Windows has its own. The rest stays in the middle.
+    let last = items.last().is_some_and(|i| i.kind == Island::ShowDesktop && bar.seat(i.kind) == 0);
+    // Next to others that keep to that edge it is the outermost of them.
+    let joins = last && items.iter().any(|i| bar.seat(i.kind) > 0);
+    let seat = |i: Island| if joins && i == Island::ShowDesktop { 1 } else { bar.seat(i) };
+    let place = |items: &[Item<Island>]| {
+        let at = |n: i8| items.iter().filter(|i| seat(i.kind) == n).copied().collect::<Vec<_>>();
+        rows([&at(-1), &at(0), &at(1)], ctx.w, GAP, MARGIN)
+    };
+    let corner = if last && !joins { items.pop() } else { None }.map(|i| Placed { kind: i.kind, x: (ctx.w - MARGIN - i.w).floor(), w: i.w });
+    let mut placed = place(&items);
+    let corner = corner.filter(|c| {
+        let room = placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x);
+        if !room {
+            items.push(Item { kind: c.kind, w: c.w });
+            placed = place(&items);
+        }
+        room
+    });
     if let Some((i, s)) = grown {
         // A panel stays over its island, and one from the side opens away from the pill.
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match st.cfg.bar.seat(i).cmp(&0).then(at.cmp(&mid)) {
+        let hold = match seat(i).cmp(&0).then(at.cmp(&mid)) {
             Ordering::Less => 1.0,
             Ordering::Equal => 0.5,
             Ordering::Greater => 0.0,
         };
         placed = grow(&placed, i, s.0, hold, ctx.w, GAP, MARGIN);
     }
+    // Like everything next to a panel, it leaves when there is no room for both.
+    placed.extend(corner.filter(|c| placed.last().is_none_or(|p| p.x + p.w + GAP <= c.x)));
     let bottom = st.cfg.bar.edge == Edge::Bottom;
     let line = if bottom { ctx.h - MARGIN - bar::PILL_H / 2.0 } else { MARGIN + bar::PILL_H / 2.0 };
     let place = |p: Placed<Island>| {
@@ -101,7 +121,7 @@ mod tests {
     use super::*;
     use smooth_compose::Gfx;
     fn screen(w: f32, h: f32) -> (Ctx, State) {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         (Ctx { apps: 0, monitor: 0, w, h }, State::new(Default::default(), look))
     }
     fn shared() -> Shared {
@@ -217,10 +237,36 @@ mod tests {
         }
     }
     #[test]
+    fn the_button_for_the_desktop_goes_to_the_corner() {
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1536.4, 864.0);
+        let before = islands(&st, &sh, &mut ctx, None);
+        st.cfg.bar.order.push(Island::ShowDesktop);
+        let mut after = islands(&st, &sh, &mut ctx, None);
+        let (i, r) = after.pop().unwrap();
+        assert_eq!((i, r.w, r.h), (Island::ShowDesktop, bar::H, bar::H));
+        assert!((ctx.w - MARGIN - 1.0..=ctx.w - MARGIN).contains(&r.right()));
+        assert_eq!(after, before, "the others do not make room for it");
+        // It gives way to a panel that needs its place.
+        for (w, stays) in [(300.0, true), (1500.0, false)] {
+            let v = islands(&st, &sh, &mut ctx, Some((Island::Pill, (w, 500.0))));
+            assert_eq!(v.iter().any(|(i, _)| *i == Island::ShowDesktop), stays);
+        }
+        // Anywhere else, and without room to stand apart, it is one of the row.
+        st.cfg.bar.order.rotate_right(1);
+        let v = islands(&st, &sh, &mut ctx, None);
+        assert_eq!((v[0].0, v[0].1.right() + GAP), (Island::ShowDesktop, v[1].1.x));
+        st.cfg.bar.order.rotate_left(1);
+        let w = before.last().unwrap().1.right() - before[0].1.x + 2.0 * MARGIN + GAP + bar::H;
+        let v = islands(&st, &sh, &mut screen(w, 864.0).0, None);
+        assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
+    }
+    #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
         let sh = shared();
         let mut st = screen(0.0, 0.0).1;
-        st.cfg.bar.order = Island::ALL.to_vec();
+        // One that may stand apart from the row has a test of its own.
+        st.cfg.bar.order = Island::ALL.iter().copied().filter(|i| *i != Island::ShowDesktop).collect();
         for w in [1920.0, 1366.0, 1080.0, 800.0] {
             let mut ctx = screen(w, 900.0).0;
             let v = islands(&st, &sh, &mut ctx, None);

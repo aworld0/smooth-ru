@@ -1,5 +1,4 @@
 //! Civil dates. Times are "local seconds": seconds since 1970-01-01 on the user's own clock.
-use crate::i18n::sign;
 use serde::{Deserialize, Serialize};
 
 pub const DAY: i64 = 86_400;
@@ -106,24 +105,23 @@ pub fn countdown(secs: i64) -> String {
 
 /// `4h 13m`, `8m`, `20s`.
 pub fn span(secs: i64) -> String {
-    let (d, h, min, s) = (sign("d", "д"), sign("h", "ч"), sign("m", "м"), sign("s", "с"));
     if (1..60).contains(&secs) {
-        return format!("{secs}{s}");
+        return format!("{secs}s");
     }
     let m = (secs.max(0) + 30) / 60;
     if m >= 1440 {
-        format!("{}{d} {}{h}", m / 1440, m / 60 % 24)
+        format!("{}d {}h", m / 1440, m / 60 % 24)
     } else if m >= 60 {
-        format!("{}{h} {}{min}", m / 60, m % 60)
+        format!("{}h {}m", m / 60, m % 60)
     } else {
-        format!("{m}{min}")
+        format!("{m}m")
     }
 }
 
 /// The same without rounding, for what somebody has asked for: `1m 30s`.
 pub fn exact(secs: i64) -> String {
     match secs {
-        61..3600 if secs % 60 != 0 => format!("{}{} {}{}", secs / 60, sign("m", "м"), secs % 60, sign("s", "с")),
+        61..3600 if secs % 60 != 0 => format!("{}m {}s", secs / 60, secs % 60),
         _ => span(secs),
     }
 }
