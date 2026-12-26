@@ -514,3 +514,5 @@ So the live background is a plain colour = Поэтому «Живой» выг�
 Fill the strip behind the bar = Залить полосу под панелью
 With the background chosen under Appearance = Тем же фоном, что во «Внешнем виде»
 Drop one near the left or right edge and it stays there. = Отпустите островок у левого или правого края, и он прилипнет туда.
+All tray icons = Все значки в трее
+Every program in the background, not only the pinned ones = Все фоновые программы, а не только закреплённые

@@ -199,6 +199,8 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+    /// Every icon of a running program, the pinned ones first.
+    pub tray_all: bool,
 }
 
 impl Bar {
@@ -222,10 +224,19 @@ impl Bar {
             self.tray_pins.retain(|k| k != key);
         } else {
             self.tray_pins.push(key.to_owned());
-            if !self.order.contains(&Island::Tray) {
-                let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
-                self.order.insert(at, Island::Tray);
-            }
+            self.seat_tray();
+        }
+    }
+    pub fn toggle_tray_all(&mut self) {
+        self.tray_all ^= true;
+        if self.tray_all {
+            self.seat_tray();
+        }
+    }
+    fn seat_tray(&mut self) {
+        if !self.order.contains(&Island::Tray) {
+            let at = self.order.iter().position(|i| *i == Island::Status).unwrap_or(0);
+            self.order.insert(at, Island::Tray);
         }
     }
 }
@@ -365,6 +376,7 @@ impl Default for Bar {
             icons: BTreeMap::new(),
             start_pins: None,
             tray_pins: vec![],
+            tray_all: false,
         }
     }
 }

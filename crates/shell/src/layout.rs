@@ -120,6 +120,13 @@ mod tests {
         st.tray.push(icon);
         let shown = islands(&st, &sh, &mut ctx, None);
         assert!(shown.iter().any(|(i, r)| *i == Island::Tray && r.w > 0.0));
+        // All of them, without a pin.
+        st.cfg.bar.toggle_tray_pin("app:chat:1");
+        assert_eq!(islands(&st, &sh, &mut ctx, None), original);
+        st.cfg.bar.toggle_tray_all();
+        assert_eq!(islands(&st, &sh, &mut ctx, None), shown);
+        st.cfg.bar.toggle_tray_all();
+        st.cfg.bar.toggle_tray_pin("app:chat:1");
         st.tray[0].hidden = true;
         assert_eq!(islands(&st, &sh, &mut ctx, None), original);
         st.tray[0].hidden = false;

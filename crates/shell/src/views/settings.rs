@@ -256,6 +256,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.note(tr("Drop one near the left or right edge and it stays there."));
+            l.toggle(tr("All tray icons"), tr("Every program in the background, not only the pinned ones"), cfg.bar.tray_all, |c| c.bar.toggle_tray_all());
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
             for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
                 let on = cfg.bar.order.contains(&i);
