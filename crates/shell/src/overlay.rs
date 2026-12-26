@@ -15,6 +15,7 @@ use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
 use smooth_platform::util::Monitor;
 use smooth_platform::wins::Landing;
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -139,9 +140,8 @@ pub struct Overlay {
     _target: DesktopWindowTarget,
     /// The strip behind the whole bar, when that is wanted: its place, what is seen through it, and the tint.
     floor: [SpriteVisual; 3],
-    /// The wallpaper seen through it. Windows blurs only what has changed when it blurs live, and on something this wide
-    /// the pieces show wherever anything opens above.
-    below: Option<Layer>,
+    /// Something above it moves all the time, so it is kept fresh all the time.
+    restless: Cell<bool>,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
     panels: ContainerVisual,
@@ -216,7 +216,7 @@ impl Overlay {
             gfx: gfx.clone(),
             _target: target,
             floor,
-            below: None,
+            restless: Cell::new(false),
             bars,
             panels,
             touch,
@@ -261,16 +261,14 @@ impl Overlay {
         (x as f32 / self.scale, y as f32 / self.scale)
     }
 
-    /// `wall`: glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour. `below`: the same
-    /// picture for the strip behind the bar, when only the rest is live.
-    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>, below: Option<&Rc<Bitmap>>) -> Result<()> {
+    /// Glass made of a blurred picture of the wallpaper; `None` for live blur or a plain colour.
+    pub fn restyle(&mut self, st: &State, motion: Motion, solid: bool, wall: Option<&Rc<Bitmap>>) -> Result<()> {
         let picture = |b: &Rc<Bitmap>| -> Result<Layer> {
             let l = self.gfx.layer()?;
             l.paint(b.w as f32, b.h as f32, 1.0, |p| p.image(b, p.area(), 0.0, 1.0))?;
             l.stretch()?;
             Ok(l)
         };
-        self.below = below.map(picture).transpose()?;
         let backdrop = match wall {
             _ if solid => Backdrop::Solid,
             Some(b) => {
@@ -301,7 +299,7 @@ impl Overlay {
         root.SetSize(Vector2 { X: w, Y: h })?;
         tint.SetSize(Vector2 { X: w, Y: h })?;
         // The wallpaper is drawn as if the pane were the whole screen.
-        let whole = self.below.is_some() || matches!(self.style.backdrop, Backdrop::Wallpaper(_));
+        let whole = matches!(self.style.backdrop, Backdrop::Wallpaper(_));
         pane.SetOffset(Vector3 { X: 0.0, Y: if whole { -y } else { 0.0 }, Z: 0.0 })?;
         pane.SetSize(Vector2 { X: w, Y: if whole { self.m.h as f32 } else { h } })?;
         root.SetIsVisible(on)?;
@@ -320,15 +318,34 @@ impl Overlay {
         let (c, p) = (&self.gfx.compositor, &st.pal);
         let solid = p.solid.mix(smooth_core::color::Color::BLACK, if p.dark { 0.4 } else { 0.1 });
         let [_, pane, tint] = &self.floor;
-        match &self.below {
-            Some(l) => pane.SetBrush(&GlassStyle::vivid(c, p, &l.brush().cast()?)?)?,
-            None => pane.SetBrush(&self.style.brush(c, p, solid)?)?,
-        }
+        pane.SetBrush(&self.style.brush(c, p, solid)?)?;
         let col = p.tint.1.alpha(p.tint.1.a * 0.5);
         tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
         tint.SetIsVisible(!matches!(self.style.backdrop, Backdrop::Solid))?;
         self.lay_floor(st)
     }
+
+    /// Windows blurs again only where something has changed, and such a piece does not match the rest of something this
+    /// wide. So the whole strip changes, by less than can be seen, for as long as anything above it does.
+    fn freshen(&self, time: Duration) -> Result<()> {
+        if self.restless.get() || !matches!(self.style.backdrop, Backdrop::Live) || !self.floor[0].IsVisible()? {
+            return Ok(());
+        }
+        self.stir(time, false)
+    }
+    fn stir(&self, time: Duration, always: bool) -> Result<()> {
+        let a = self.gfx.compositor.CreateScalarKeyFrameAnimation()?;
+        a.InsertKeyFrame(0.0, 1.0)?;
+        a.InsertKeyFrame(0.5, 0.985)?;
+        a.InsertKeyFrame(1.0, 1.0)?;
+        a.SetDuration(smooth_compose::glass::span(time))?;
+        if always {
+            a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+        }
+        self.floor[2].StartAnimation(h!("Opacity"), &a)
+    }
+    /// Longer than anything on the bar takes to come or go.
+    const STIR: Duration = Duration::from_millis(1200);
 
     /// Keep maximised windows off the bar.
     pub fn reserve(&mut self, st: &State, on: bool) {
@@ -489,6 +506,15 @@ impl Overlay {
             s.glass.shade(!matches!(s.what, What::Tip(_)))?;
         }
         self.haul(st, motion, shown.cargo.as_ref(), dirty)?;
+        let wave = self.has_wave() && matches!(self.style.backdrop, Backdrop::Live) && self.floor[0].IsVisible()?;
+        if wave != self.restless.get() {
+            self.restless.set(false);
+            self.stir(Self::STIR, wave)?;
+            self.restless.set(wave);
+        } else {
+            // New numbers are there at once; what opens or closes takes its time.
+            self.freshen(if dirty & views::topic::VIEW != 0 { Self::STIR } else { Duration::from_millis(150) })?;
+        }
         if self.cargo.is_none() {
             self.pictures(motion);
         }
@@ -652,6 +678,7 @@ impl Overlay {
     }
     /// Do something to a surface that may paint.
     pub fn with<R>(&mut self, st: &State, motion: Motion, s: Slot, f: impl FnOnce(&Cx, &mut Surface) -> R) -> Option<R> {
+        let _ = self.freshen(Self::STIR);
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let surface = match s {
             Slot::Menu => self.menu.as_mut(),
@@ -684,6 +711,7 @@ impl Overlay {
 
     /// The pointer is over the apps, at `x` in units of the interface, or no longer there.
     pub fn magnify(&self, x: Option<f32>, motion: Motion) {
+        let _ = self.freshen(Self::STIR);
         let _ = match x {
             Some(x) => {
                 let left = self.island(Island::Apps).map_or(0.0, |r| r.x);
@@ -694,6 +722,7 @@ impl Overlay {
         .and_then(|_| self.lens.strength(x.is_some() as u8 as f32, motion.popover()));
     }
     pub fn lens_to(&self, x: f32) {
+        let _ = self.freshen(Self::STIR);
         let left = self.island(Island::Apps).map_or(0.0, |r| r.x);
         let _ = self.lens.follow((x - left) * self.scale);
     }
@@ -790,6 +819,7 @@ impl Overlay {
     }
     /// An island rises to meet the pointer.
     pub fn lift(&self, st: &State, i: Island, up: bool, motion: Motion) {
+        let _ = self.freshen(Self::STIR);
         let Some(s) = self.surface(Slot::Bar(i)).filter(|s| i != Island::Apps && (!up || matches!(s.what, What::Island(_)))) else { return };
         let dy = if st.cfg.bar.edge == Edge::Bottom { -3.0 } else { 3.0 } * self.scale;
         let _ = s.glass.lift(if up && !motion.reduced { dy.round() } else { 0.0 }, motion.follow());
