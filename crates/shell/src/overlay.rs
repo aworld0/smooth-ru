@@ -408,6 +408,10 @@ impl Overlay {
                 }
             }
         }
+        // On a strip of the same glass a shadow is only dirt. What has grown into a panel lies above other things.
+        for (_, s) in &self.bar {
+            s.glass.shade(!st.cfg.bar.filled || !matches!(s.what, What::Island(_)))?;
+        }
         for (i, s) in old {
             s.glass.pop_out(motion.popover())?;
             let c = self.carriers.iter().position(|c| c.0 == i).map(|k| self.carriers.remove(k).1);

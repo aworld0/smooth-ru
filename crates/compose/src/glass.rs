@@ -219,6 +219,10 @@ impl Glass {
         Ok(x)
     }
 
+    /// Whether it throws a shadow on what lies below.
+    pub fn shade(&self, on: bool) -> Result<()> {
+        self.shadow.SetIsVisible(on)
+    }
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
         self.backdrop.SetBrush(&s.brush(c, p, p.solid)?)?;
