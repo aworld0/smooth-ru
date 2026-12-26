@@ -4,7 +4,7 @@ use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
 use smooth_core::config::{Edge, Island};
-use smooth_core::layout::{fit_apps, grow, row, Item, Placed};
+use smooth_core::layout::{fit_apps, grow, rows, Item, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
 
@@ -38,11 +38,12 @@ pub fn islands(st: &State, sh: &Shared, ctx: &mut Ctx, grown: Option<(Island, (f
     for i in items.iter_mut().filter(|i| i.kind == Island::Apps) {
         i.w = bar::size(st, sh, *ctx, Island::Apps).0;
     }
-    let mut placed = row(&items, ctx.w, GAP);
+    let at = |seat: i8| items.iter().filter(|i| st.cfg.bar.seat(i.kind) == seat).copied().collect::<Vec<_>>();
+    let mut placed = rows([&at(-1), &at(0), &at(1)], ctx.w, GAP, MARGIN);
     if let Some((i, s)) = grown {
         // A panel stays over its island, and one from the side opens away from the pill.
         let at = order.iter().position(|o| *o == i).unwrap_or(mid);
-        let hold = match at.cmp(&mid) {
+        let hold = match st.cfg.bar.seat(i).cmp(&0).then(at.cmp(&mid)) {
             Ordering::Less => 1.0,
             Ordering::Equal => 0.5,
             Ordering::Greater => 0.0,
@@ -148,6 +149,28 @@ mod tests {
                 for (i, r) in &v {
                     assert!(r.x >= 0.0 && r.right() <= w && r.y >= 0.0 && r.bottom() <= h, "{i:?} {r:?} on {w}x{h}");
                 }
+            }
+        }
+    }
+    #[test]
+    fn islands_keep_to_their_edge() {
+        let sh = shared();
+        for w in [2560.0, 1920.0, 1366.0, 1080.0] {
+            let (mut ctx, mut st) = screen(w, 900.0);
+            st.cfg.bar.sit(Island::Status, 1);
+            st.cfg.bar.sit(Island::Disk, -1);
+            for grown in [None, Some((Island::Pill, (456.0, 700.0))), Some((Island::Status, (384.0, 500.0)))] {
+                let v = islands(&st, &sh, &mut ctx, grown);
+                let of = |i| v.iter().find(|x| x.0 == i).map(|x| x.1);
+                // Where it is narrow, the outermost gives way to an open panel, as it always has.
+                assert!(of(Island::Status).is_some() || w < 1900.0 && grown.is_some_and(|g| g.0 == Island::Pill), "{w} {grown:?}");
+                if let Some(s) = of(Island::Status) {
+                    assert_eq!(s.right(), w - MARGIN, "{w} {grown:?}");
+                }
+                if let Some(d) = of(Island::Disk).filter(|_| grown.is_none()) {
+                    assert_eq!(d.x, MARGIN);
+                }
+                assert!(v.windows(2).all(|p| p[1].1.x - p[0].1.right() >= GAP - 1.0), "{v:?} on {w}");
             }
         }
     }

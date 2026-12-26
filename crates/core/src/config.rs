@@ -173,6 +173,9 @@ pub struct Look {
 pub struct Bar {
     pub edge: Edge,
     pub order: Vec<Island>,
+    /// Those of them that keep to an edge of the screen instead of the middle.
+    pub left: Vec<Island>,
+    pub right: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
@@ -199,6 +202,21 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// Below zero: at the left edge. Above: at the right one.
+    pub fn seat(&self, i: Island) -> i8 {
+        self.right.contains(&i) as i8 - self.left.contains(&i) as i8
+    }
+    /// The pill always stays in the middle.
+    pub fn sit(&mut self, i: Island, seat: i8) {
+        self.left.retain(|x| *x != i);
+        self.right.retain(|x| *x != i);
+        match seat {
+            _ if i == Island::Pill => {}
+            0 => {}
+            ..0 => self.left.push(i),
+            _ => self.right.push(i),
+        }
+    }
     pub fn toggle_tray_pin(&mut self, key: &str) {
         if self.tray_pins.iter().any(|k| k == key) {
             self.tray_pins.retain(|k| k != key);
@@ -329,6 +347,8 @@ impl Default for Bar {
         Self {
             edge: Edge::Bottom,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
+            left: vec![],
+            right: vec![],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             floating_panels: false,
@@ -436,6 +456,9 @@ impl Config {
                 self.bar.order.insert(at.min(self.bar.order.len()), must);
             }
         }
+        self.bar.left.retain(|i| *i != Island::Pill);
+        let left = self.bar.left.clone();
+        self.bar.right.retain(|i| *i != Island::Pill && !left.contains(i));
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {

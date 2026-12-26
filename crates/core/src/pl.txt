@@ -505,3 +505,4 @@ Transparency is off in Windows = Przezroczystość jest wyłączona w Windows
 So the live background is a plain colour = Dlatego tło na żywo jest jednolite
 Fill the strip behind the bar = Wypełnij pas za paskiem
 With the background chosen under Appearance = Tłem wybranym w Wyglądzie
+Drop one near the left or right edge and it stays there. = Upuść wyspę przy lewej lub prawej krawędzi, a tam zostanie.

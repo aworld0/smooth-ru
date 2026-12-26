@@ -589,8 +589,15 @@ impl App {
         order.retain(|o| *o != i);
         let at = next.and_then(|k| order.iter().position(|o| *o == k)).unwrap_or(order.len());
         order.insert(at, i);
-        if order != self.st.cfg.bar.order {
-            self.set(|c| c.bar.order = order);
+        let bar = &self.st.cfg.bar;
+        let middle = || self.screens[n].bar.iter().filter(|b| b.0 != i && bar.seat(b.0) == 0).map(|b| b.1.rect);
+        let (from, to) = (middle().map(|r| r.x).fold(f32::MAX, f32::min), middle().map(|r| r.right()).fold(0.0, f32::max));
+        let seat = if i == Island::Pill { 0 } else { smooth_core::layout::seat(x, self.screens[n].ctx.w, from, to) };
+        if order != bar.order || seat != bar.seat(i) {
+            self.set(|c| {
+                c.bar.order = order;
+                c.bar.sit(i, seat);
+            });
         }
     }
 
