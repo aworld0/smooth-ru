@@ -568,3 +568,7 @@ Hue = Színezet
 Drop one near the left or right edge and it stays there. = Engedj el egy szigetet a bal vagy jobb szélnél, és ott marad.
 All tray icons = Minden tálcaikon
 Every program in the background, not only the pinned ones = Minden háttérprogram, nem csak a rögzítettek
+Keyboard language = Billentyűzet nyelve
+Click it on the bar to switch = Kattints rá a sávon a váltáshoz
+Flag = Zászló
+Text = Szöveg

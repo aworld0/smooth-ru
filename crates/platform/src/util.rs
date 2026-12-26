@@ -167,6 +167,51 @@ pub fn typed_languages() -> Vec<String> {
     let n = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutList(Some(&mut all)) };
     all.iter().take(n.max(0) as usize).map(|k| language_name(k.0 as usize as u16)).collect()
 }
+/// The keyboard of whoever is being written to: its window, and the layouts there are.
+fn typing_window() -> HWND {
+    unsafe {
+        let mut i = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let front = GetForegroundWindow();
+        let ok = GetGUIThreadInfo(GetWindowThreadProcessId(front, None), &mut i).is_ok();
+        if ok && !i.hwndFocus.is_invalid() {
+            i.hwndFocus
+        } else {
+            front
+        }
+    }
+}
+/// The language that comes out of the keyboard now, such as `ru-RU`. Empty when there is only one, or nobody to write to.
+pub fn typed_now() -> String {
+    unsafe {
+        if GetKeyboardLayoutList(None) < 2 {
+            return String::new();
+        }
+        let w = typing_window();
+        // A console answers for the program in it, which has no say in this. The window for its input method knows.
+        let ime = windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd(w);
+        let layout = |w: HWND| match GetWindowThreadProcessId(w, None) {
+            0 => 0,
+            t => GetKeyboardLayout(t).0 as usize as u16,
+        };
+        match (layout(ime), layout(w)) {
+            (0, 0) => String::new(),
+            (0, k) | (k, _) => language_name(k),
+        }
+    }
+}
+/// What Windows calls a language, in the language of Windows.
+pub fn language_title(tag: &str) -> String {
+    let mut name = [0u16; 128];
+    unsafe { windows::Win32::Globalization::GetLocaleInfoEx(&HSTRING::from(tag), windows::Win32::Globalization::LOCALE_SLOCALIZEDLANGUAGENAME, Some(&mut name)) };
+    text(&name)
+}
+/// Write in the next language, in the window that has the keyboard.
+pub fn next_language() {
+    const HKL_NEXT: isize = 1;
+    unsafe {
+        let _ = PostMessageW(Some(typing_window()), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(HKL_NEXT));
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {

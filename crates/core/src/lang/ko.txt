@@ -569,3 +569,7 @@ Hue = 색조
 Drop one near the left or right edge and it stays there. = 섬을 왼쪽이나 오른쪽 가장자리에 놓으면 그 자리에 머뭅니다.
 All tray icons = 모든 트레이 아이콘
 Every program in the background, not only the pinned ones = 고정한 것뿐 아니라 모든 백그라운드 프로그램
+Keyboard language = 키보드 언어
+Click it on the bar to switch = 막대에서 클릭하면 전환됩니다
+Flag = 국기
+Text = 텍스트

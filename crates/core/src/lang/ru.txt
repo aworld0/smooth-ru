@@ -567,3 +567,7 @@ Hue = Оттенок
 Drop one near the left or right edge and it stays there. = Отпустите островок у левого или правого края, и он останется там
 All tray icons = Все значки в трее
 Every program in the background, not only the pinned ones = Все фоновые программы, а не только закреплённые
+Keyboard language = Язык клавиатуры
+Click it on the bar to switch = Нажмите на него в панели, чтобы переключить
+Flag = Флаг
+Text = Текст

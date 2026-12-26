@@ -570,3 +570,7 @@ Hue = 色相
 Drop one near the left or right edge and it stays there. = 島を左端か右端の近くで放すと、そこに留まります。
 All tray icons = すべてのトレイアイコン
 Every program in the background, not only the pinned ones = ピン留めしたものだけでなく、すべてのバックグラウンドアプリ
+Keyboard language = キーボードの言語
+Click it on the bar to switch = バーでクリックすると切り替わります
+Flag = 国旗
+Text = 文字

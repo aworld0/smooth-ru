@@ -83,6 +83,8 @@ pub enum Tick {
     TrayClick,
     /// Give a tray app time to take focus or finish exiting.
     TrayMenu,
+    /// The language of the keyboard may have changed.
+    Typed,
 }
 
 struct TrayMenu {
@@ -354,7 +356,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look, Tick::Typed] {
             a.at(t, now);
         }
         a.arrived();
@@ -610,8 +612,10 @@ impl App {
                 }
             }
             Tick::Haul => self.haul(),
+            Tick::Typed => self.look_typed(),
             Tick::Look => {
                 self.look_around();
+                self.look_typed();
                 self.after(Tick::Look, 2000);
             }
             Tick::Cover => taskbar::cover_again(),
@@ -752,6 +756,11 @@ impl App {
                         self.set_field(None);
                     }
                 }
+            }
+            // HSHELL_LANGUAGE, sometimes a moment before it is true
+            Ev::Shell(8, _) => {
+                self.look_typed();
+                self.later(Tick::Typed, 60);
             }
             Ev::Shell(code, h) => self.shell(code, h),
             Ev::Clipboard => {
@@ -987,6 +996,8 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
+                self.look_typed();
+                self.later(Tick::Typed, 120);
                 self.tray_foreground(false);
                 if self.game {
                     self.after(Tick::Windows, 40);
@@ -1924,6 +1935,14 @@ impl App {
         self.cancel(Tick::TrayMenu);
     }
 
+    fn look_typed(&mut self) {
+        let now = if self.st.cfg.bar.typed == smooth_core::config::Typed::Off { String::new() } else { util::typed_now() };
+        // For a moment between two windows nobody has the keyboard.
+        if now != self.st.typed && (!now.is_empty() || self.st.cfg.bar.typed == smooth_core::config::Typed::Off) {
+            self.st.typed = now;
+            self.dirty |= topic::KEYS;
+        }
+    }
     fn tray_foreground(&mut self, settled: bool) {
         let Some(menu) = &mut self.tray_menu else { return };
         let front = wins::foreground();
@@ -2163,6 +2182,9 @@ impl App {
             for s in &self.screens {
                 let _ = s.tone_floor(&self.st);
             }
+        }
+        if was.bar.typed != now.bar.typed {
+            self.look_typed();
         }
         if was.bar.fill_colour != now.bar.fill_colour {
             self.show_colour();

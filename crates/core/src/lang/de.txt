@@ -568,3 +568,7 @@ Hue = Farbton
 Drop one near the left or right edge and it stays there. = Am linken oder rechten Rand losgelassen, bleibt eine Insel dort.
 All tray icons = Alle Symbole im Infobereich
 Every program in the background, not only the pinned ones = Jedes Programm im Hintergrund, nicht nur die angehefteten
+Keyboard language = Tastatursprache
+Click it on the bar to switch = Zum Wechseln auf der Leiste anklicken
+Flag = Flagge
+Text = Text

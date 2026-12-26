@@ -35,6 +35,8 @@ pub enum Key {
     Mute,
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
+    /// A key was let go that may have changed the language. Windows does not tell about that reliably.
+    Typed,
 }
 
 /// Handle standalone Win while leaving Win combinations to Windows.
@@ -373,6 +375,10 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     let v = m.step(k.vkCode as u16, down, &on, k.time, injected);
                     if v.key == Some(Key::Native(VK_S.0, true)) {
                         SNIP.store(GetTickCount64(), Relaxed);
+                    }
+                    let may_switch = [VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LCONTROL, VK_RCONTROL, VK_LWIN, VK_RWIN, VK_CAPITAL].contains(&VIRTUAL_KEY(k.vkCode as u16));
+                    if let (false, true, Some(p)) = (down, may_switch, post.as_ref()) {
+                        p(Key::Typed);
                     }
                     if let (Some(key), Some(p)) = (v.key, post.as_ref()) {
                         // Before the shell gets to it, so the next key already goes to the switcher.

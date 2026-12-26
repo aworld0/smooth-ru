@@ -262,6 +262,54 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
     f.gap(5.0);
 }
 
+/// A flag, as bands from the top or from the left. One that is more than that is told in letters.
+fn flag(region: &str) -> Option<(&'static [u32], bool)> {
+    const US: [u32; 13] = [0xb22234, 0xffffff, 0xb22234, 0xffffff, 0xb22234, 0xffffff, 0xb22234, 0xffffff, 0xb22234, 0xffffff, 0xb22234, 0xffffff, 0xb22234];
+    Some(match region {
+        "US" => (&US, false),
+        "RU" => (&[0xffffff, 0x1c57a5, 0xd52b1e], false),
+        "UA" => (&[0x0057b7, 0xffd700], false),
+        "PL" => (&[0xffffff, 0xdc143c], false),
+        "DE" => (&[0x000000, 0xdd0000, 0xffce00], false),
+        "AT" => (&[0xc8102e, 0xffffff, 0xc8102e], false),
+        "NL" => (&[0xae1c28, 0xffffff, 0x21468b], false),
+        "HU" => (&[0xce2939, 0xffffff, 0x477050], false),
+        "BG" => (&[0xffffff, 0x00966e, 0xd62612], false),
+        "EE" => (&[0x0072ce, 0x000000, 0xffffff], false),
+        "LT" => (&[0xfdb913, 0x006a44, 0xc1272d], false),
+        "AM" => (&[0xd90012, 0x0033a0, 0xf2a800], false),
+        "FR" => (&[0x0055a4, 0xffffff, 0xef4135], true),
+        "IT" => (&[0x009246, 0xffffff, 0xce2b37], true),
+        "IE" => (&[0x169b62, 0xffffff, 0xff883e], true),
+        "BE" => (&[0x000000, 0xfdda24, 0xef3340], true),
+        "RO" => (&[0x002b7f, 0xfcd116, 0xce1126], true),
+        _ => return None,
+    })
+}
+fn typed(f: &mut Flow, st: &State) {
+    use smooth_core::color::{rgb, Color};
+    let c = f.c;
+    let (lang, region) = (st.typed.split('-').next().unwrap_or(""), st.typed.rsplit('-').next().unwrap_or(""));
+    let bands = flag(region).filter(|_| st.cfg.bar.typed == smooth_core::config::Typed::Flag);
+    let Some((bands, side)) = bands else {
+        let name = if lang == "ru" { "РУ".to_string() } else { lang.to_uppercase() };
+        return f.text(&name, 13.5, 600, c.text);
+    };
+    f.add(22.0, |ui, r| {
+        let r = r.center(22.0, 15.0);
+        let n = bands.len() as f32;
+        let stops: Vec<(f32, Color)> = bands.iter().enumerate().flat_map(|(i, b)| [(i as f32 / n, rgb(*b)), ((i + 1) as f32 / n, rgb(*b))]).collect();
+        ui.p.fill_gradient(r, 3.0, &stops, side);
+        if region == "US" {
+            ui.p.fill(rect(r.x, r.y, 10.0, 8.0), 2.0, rgb(0x3c3b6e));
+            for i in 0..6 {
+                ui.p.circle(r.x + 2.2 + (i % 3) as f32 * 2.8, r.y + 2.5 + (i / 3) as f32 * 3.0, 0.75, Color::WHITE);
+            }
+        }
+        ui.p.stroke(r, 3.0, 0.8, c.line);
+    });
+}
+
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
     let c = f.c;
     let day = Date::of(st.now);
@@ -312,11 +360,14 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     f.sized(&smooth_core::i18n::percent(b.percent), "88%", 12.5, 400, c.dim);
                 }
             });
+            if !st.typed.is_empty() {
+                chunk(f, tr("Keyboard language"), smooth_platform::util::language_title(&st.typed), Act::NextLanguage, &mut |f| typed(f, st));
+            }
             let now = smooth_core::i18n::long_date(day) + ", " + &st.clock(minutes(st.now));
             chunk(f, tr("Home"), now, Act::Toggle(What::Home), &mut |f| {
-                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 13.0, 400, c.dim);
+                f.text(&format!("{} {}", weekday_short(day.weekday()), day.d), 14.5, 400, c.dim);
                 f.gap(7.0);
-                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 13.5, 600, c.text);
+                f.sized(&st.clock(minutes(st.now)), &st.clock(20 * 60), 16.0, 600, c.text);
             });
             f.gap(6.0);
             return;
@@ -773,6 +824,23 @@ pub fn code(ui: &mut Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_language_of_the_keyboard_has_a_place_only_when_there_are_several() {
+        use super::*;
+        let sh = smooth_compose::Gfx::fonts().unwrap();
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let ctx = Ctx { apps: 0, monitor: 0, w: 1920.0, h: 1080.0 };
+        let mut width = |typed: &str, how| {
+            (st.typed, st.cfg.bar.typed) = (typed.into(), how);
+            size(&st, &sh, ctx, Island::Status).0
+        };
+        use smooth_core::config::Typed;
+        let without = width("", Typed::Flag);
+        assert!(width("ru-RU", Typed::Flag) > without && width("ru-RU", Typed::Text) > without);
+        assert_eq!(width("ru-RU", Typed::Flag), width("en-US", Typed::Flag), "the bar does not twitch");
+        assert_eq!(width("ja-JP", Typed::Flag), width("ja-JP", Typed::Text), "letters where there is no simple flag");
+    }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
         use super::*;

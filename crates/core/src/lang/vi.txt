@@ -571,3 +571,7 @@ Hue = Tông màu
 Drop one near the left or right edge and it stays there. = Thả một đảo gần cạnh trái hoặc phải và nó sẽ ở lại đó.
 All tray icons = Tất cả biểu tượng khay
 Every program in the background, not only the pinned ones = Mọi chương trình chạy nền, không chỉ những cái đã ghim
+Keyboard language = Ngôn ngữ bàn phím
+Click it on the bar to switch = Nhấp vào nó trên thanh để chuyển
+Flag = Cờ
+Text = Chữ

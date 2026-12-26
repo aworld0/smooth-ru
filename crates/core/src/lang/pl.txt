@@ -567,3 +567,7 @@ Hue = Barwa
 Drop one near the left or right edge and it stays there. = Upuść wyspę przy lewej lub prawej krawędzi, a tam zostanie.
 All tray icons = Wszystkie ikony zasobnika
 Every program in the background, not only the pinned ones = Każdy program w tle, nie tylko przypięte
+Keyboard language = Język klawiatury
+Click it on the bar to switch = Kliknij go na pasku, aby przełączyć
+Flag = Flaga
+Text = Tekst

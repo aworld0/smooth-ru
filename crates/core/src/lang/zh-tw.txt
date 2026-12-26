@@ -570,3 +570,7 @@ Hue = 色相
 Drop one near the left or right edge and it stays there. = 將島嶼放在左側或右側邊緣附近，它就會留在那裡。
 All tray icons = 所有系統匣圖示
 Every program in the background, not only the pinned ones = 所有背景程式，而不只是已釘選的
+Keyboard language = 鍵盤語言
+Click it on the bar to switch = 在列上按一下即可切換
+Flag = 旗幟
+Text = 文字

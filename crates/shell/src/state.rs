@@ -230,6 +230,7 @@ pub enum Act {
     Town(Town),
     Set(Change),
     Autostart(bool),
+    NextLanguage,
     Claude(Claude),
     /// Ask for a new version now.
     LookForUpdate,
@@ -439,6 +440,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// The language of the keyboard, such as `ru-RU`; empty when there is nothing to tell apart.
+    pub typed: String,
     /// Where the palette stands. Greys and black have no hue of their own to go back to.
     pub mixing: (f32, f32, f32),
 }
@@ -521,6 +524,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            typed: String::new(),
             mixing: (0.0, 0.0, 0.0),
         }
     }

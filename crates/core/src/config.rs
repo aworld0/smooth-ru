@@ -17,6 +17,10 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// How the bar shows the language of the keyboard, when there are several.
+    Typed { Flag, Text, Off }
+);
+choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
     AppsOn { Everywhere, MainAndOwn, Own }
@@ -225,6 +229,7 @@ pub struct Bar {
     pub tray_pins: Vec<String>,
     /// Every icon of a running program, the pinned ones first.
     pub tray_all: bool,
+    pub typed: Typed,
 }
 
 impl Bar {
@@ -416,6 +421,7 @@ impl Default for Bar {
             start_pins: None,
             tray_pins: vec![],
             tray_all: false,
+            typed: Typed::Flag,
         }
     }
 }

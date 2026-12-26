@@ -568,3 +568,7 @@ Hue = Teinte
 Drop one near the left or right edge and it stays there. = Déposez un îlot près du bord gauche ou droit et il y reste.
 All tray icons = Toutes les icônes de la zone de notification
 Every program in the background, not only the pinned ones = Tous les programmes en arrière-plan, pas seulement ceux épinglés
+Keyboard language = Langue du clavier
+Click it on the bar to switch = Cliquez dessus dans la barre pour changer
+Flag = Drapeau
+Text = Texte

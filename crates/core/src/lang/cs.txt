@@ -568,3 +568,7 @@ Hue = Barevný tón
 Drop one near the left or right edge and it stays there. = Pusťte ostrůvek u levého nebo pravého okraje a zůstane tam.
 All tray icons = Všechny ikony oznamovací oblasti
 Every program in the background, not only the pinned ones = Každý program na pozadí, nejen připnuté
+Keyboard language = Jazyk klávesnice
+Click it on the bar to switch = Kliknutím na liště ho přepnete
+Flag = Vlajka
+Text = Text

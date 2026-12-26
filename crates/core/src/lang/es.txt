@@ -570,3 +570,7 @@ Hue = Matiz
 Drop one near the left or right edge and it stays there. = Suelta una isla junto al borde izquierdo o derecho y se quedará ahí.
 All tray icons = Todos los iconos de la bandeja
 Every program in the background, not only the pinned ones = Todos los programas en segundo plano, no solo los anclados
+Keyboard language = Idioma del teclado
+Click it on the bar to switch = Haz clic en la barra para cambiarlo
+Flag = Bandera
+Text = Texto

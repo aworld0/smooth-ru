@@ -570,3 +570,7 @@ Hue = Renk tonu
 Drop one near the left or right edge and it stays there. = Bir adayı sol veya sağ kenara bırakın, orada kalır.
 All tray icons = Tüm tepsi simgeleri
 Every program in the background, not only the pinned ones = Yalnızca sabitlenenler değil, arka plandaki her program
+Keyboard language = Klavye dili
+Click it on the bar to switch = Değiştirmek için çubukta tıklayın
+Flag = Bayrak
+Text = Metin

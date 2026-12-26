@@ -43,6 +43,7 @@ pub fn run(args: &[String]) -> Result<()> {
         if let Some(c) = val("fill") {
             (st.cfg.bar.filled, st.cfg.bar.fill_own, st.cfg.bar.fill_colour) = (true, true, c.into());
         }
+        st.typed = val("typed").unwrap_or("").into();
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
             let dir = std::path::PathBuf::from(args.get(1).map_or(".", |s| s.as_str()));

@@ -567,3 +567,7 @@ Hue = Tonalità
 Drop one near the left or right edge and it stays there. = Rilascia un’isola vicino al bordo sinistro o destro e resterà lì.
 All tray icons = Tutte le icone della barra
 Every program in the background, not only the pinned ones = Ogni programma in background, non solo quelli fissati
+Keyboard language = Lingua della tastiera
+Click it on the bar to switch = Fai clic sulla barra per cambiarla
+Flag = Bandiera
+Text = Testo
