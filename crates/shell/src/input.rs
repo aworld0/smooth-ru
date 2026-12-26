@@ -160,7 +160,7 @@ impl App {
             }
             Grab::Slide(s, r, thick) => {
                 let (s, r, thick) = (s.clone(), *r, *thick);
-                self.slide(&s, r, thick, x);
+                self.slide(&s, r, thick, (x, y));
             }
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
@@ -371,7 +371,7 @@ impl App {
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
                 let thick = spot.r.h > 26.0;
-                self.slide(s, r, thick, x);
+                self.slide(s, r, thick, (x, y));
                 Grab::Slide(s.clone(), r, thick)
             }
             (Act::Field(f), Button::Left) => {
@@ -506,7 +506,11 @@ impl App {
         }
     }
 
-    fn slide(&mut self, s: &Slide, r: Rect, thick: bool, x: f32) {
+    fn slide(&mut self, s: &Slide, r: Rect, thick: bool, (x, y): (f32, f32)) {
+        if *s == Slide::Shade {
+            let (h, ..) = self.st.shade();
+            return self.mix((h, ((x - r.x) / r.w).clamp(0.0, 1.0), 1.0 - ((y - r.y) / r.h).clamp(0.0, 1.0)));
+        }
         let v = if thick { (x - r.x - r.h / 2.0) / (r.w - r.h) } else { (x - r.x) / r.w };
         self.slide_to(s, v.clamp(0.0, 1.0));
     }
@@ -542,7 +546,23 @@ impl App {
             }
             Slide::Tint => self.set(|c| c.look.tint = 0.3 + 0.65 * v),
             Slide::IconSize => self.set(|c| c.bar.icon_size = (Bar::ICON_SIZE_MIN + (Bar::ICON_SIZE_MAX - Bar::ICON_SIZE_MIN) * v).round()),
+            Slide::Density => self.set(|c| c.bar.fill_density = Bar::DENSITY_MIN + (1.0 - Bar::DENSITY_MIN) * v),
+            Slide::Hue => {
+                let (_, s, b) = self.st.shade();
+                self.mix((v * 360.0, s, b));
+            }
+            Slide::Shade => {
+                let (h, _, b) = self.st.shade();
+                self.mix((h, v, b));
+            }
         }
+    }
+    fn mix(&mut self, to: (f32, f32, f32)) {
+        self.st.mixing = to;
+        let hex = smooth_core::color::Color::from_hsv(to.0, to.1, to.2).hex();
+        self.set(|c| c.bar.fill_colour = hex);
+        // The palette moves on even where the colour stays the same, as with the hue of black.
+        self.dirty |= topic::ALL;
     }
     fn slide_end(&mut self, s: &Slide) {
         // A song is moved once, when the finger lifts.

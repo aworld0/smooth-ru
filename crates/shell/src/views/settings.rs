@@ -3,6 +3,7 @@ use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
+use smooth_core::color::Color;
 use smooth_core::config::*;
 use smooth_core::date::minutes;
 use smooth_core::i18n::{plural, tr};
@@ -242,7 +243,29 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
-            l.toggle(tr("Fill the strip behind the bar"), tr("With the background chosen under Appearance"), cfg.bar.filled, |c| c.bar.filled ^= true);
+            let like = if cfg.bar.fill_own { "" } else { tr("With the background chosen under Appearance") };
+            l.toggle(tr("Fill the strip behind the bar"), like, cfg.bar.filled, |c| c.bar.filled ^= true);
+            if cfg.bar.filled {
+                let (own, full) = (cfg.bar.fill_own, cfg.bar.fill_density >= 1.0);
+                l.pick(
+                    tr("Colour of the strip"),
+                    "",
+                    &[
+                        (tr("Like the glass"), !own, Rc::new(|c| c.bar.fill_own = false)),
+                        (tr("Tinted glass"), own && !full, Rc::new(|c| (c.bar.fill_own, c.bar.fill_density) = (true, c.bar.fill_density.min(Bar::TINTED)))),
+                        (tr("Solid"), own && full, Rc::new(|c| (c.bar.fill_own, c.bar.fill_density) = (true, 1.0))),
+                    ],
+                );
+                if cfg.bar.fill_own {
+                    palette(l);
+                    if let Some(q) = l.row(tr("Density"), tr("With less of it, what is behind shows through"), 270.0) {
+                        let v = (cfg.bar.fill_density - Bar::DENSITY_MIN) / (1.0 - Bar::DENSITY_MIN);
+                        l.ui.slider(rect(q.right() - 270.0, q.cy() - 15.0, 220.0, 30.0), v, None, tr("Density"), Slide::Density);
+                        let color = l.ui.c.text;
+                        l.ui.right(&format!("{}%", (cfg.bar.fill_density * 100.0).round()), rect(q.right() - 46.0, q.y, 46.0, q.h), 12.5, 400, color);
+                    }
+                }
+            }
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the edge of the screen to bring it back"),
@@ -512,6 +535,66 @@ fn accent(l: &mut List) {
             _ => hex,
         };
         l.ui.spot(r, name, 13.0, Act::Set(Rc::new(move |c| c.look.accent = v.clone()))).role = Role::Radio(*hex == cur);
+    }
+}
+
+/// Any colour for the strip: a square of shades, a row of hues, a code to type, and some to begin with.
+fn palette(l: &mut List) {
+    const READY: [&str; 14] = ["#000000", "#1f2937", "#6b7280", "#ffffff", "#1e3a5f", "#2563eb", "#0ea5e9", "#0d9488", "#16a34a", "#eab308", "#ea580c", "#dc2626", "#db2777", "#7c3aed"];
+    let r = l.a.cut_top(208.0).inset(0.0, 3.0);
+    if l.dry {
+        return;
+    }
+    let st = l.ui.st;
+    let (c, hex) = (l.ui.c, st.cfg.bar.fill_colour.clone());
+    let (h, s, v) = st.shade();
+    let now = Color::from_hsv(h, s, v);
+    l.ui.p.fill(r, ROW_RADIUS, c.card);
+    let mut a = r.inset(ROW_PAD, ROW_PAD);
+    let mut left = a.cut_left(318.0);
+    a.cut_left(22.0);
+    let knob = |ui: &Ui, x: f32, y: f32, col: Color| {
+        ui.p.circle(x, y, 9.0, Color::BLACK.alpha(0.35));
+        ui.p.circle(x, y, 8.0, Color::WHITE);
+        ui.p.circle(x, y, 5.8, col);
+    };
+
+    let hues = left.cut_bottom(20.0);
+    left.cut_bottom(12.0);
+    l.ui.p.fill_gradient(left, 10.0, &[(0.0, Color::WHITE), (1.0, Color::from_hsv(h, 1.0, 1.0))], true);
+    l.ui.p.fill_gradient(left, 10.0, &[(0.0, Color::BLACK.alpha(0.0)), (1.0, Color::BLACK)], false);
+    knob(l.ui, left.x + left.w * s, left.y + left.h * (1.0 - v), now);
+    let shade = l.ui.spot(left, tr("Shade"), 10.0, Act::Slide(Slide::Shade));
+    (shade.role, shade.glow, shade.value, shade.detail) = (Role::Slider, None, s, hex.clone());
+
+    let stops: Vec<_> = (0..=6).map(|i| (i as f32 / 6.0, Color::from_hsv(i as f32 * 60.0, 1.0, 1.0))).collect();
+    l.ui.p.fill_gradient(hues, 10.0, &stops, true);
+    knob(l.ui, (hues.x + hues.w * h / 360.0).clamp(hues.x + 9.0, hues.right() - 9.0), hues.cy(), Color::from_hsv(h, 1.0, 1.0));
+    let hue = l.ui.spot(hues, tr("Hue"), 10.0, Act::Slide(Slide::Hue));
+    (hue.role, hue.glow, hue.value) = (Role::Slider, None, h / 360.0);
+
+    let mut top = a.cut_top(36.0);
+    let shown = top.cut_left(52.0);
+    l.ui.p.fill(shown, 10.0, now);
+    l.ui.p.stroke(shown, 10.0, 1.0, c.line);
+    top.cut_left(10.0);
+    l.ui.field(top, Field::Colour, "#1e3a5f", None, 13.0);
+    if let Some(s) = l.ui.out.spots.last_mut() {
+        s.detail = tr("Colour of the strip").into();
+    }
+    let n = |v: f32| (v * 255.0).round() as u8;
+    l.ui.text(&format!("R {}   G {}   B {}", n(now.r), n(now.g), n(now.b)), a.cut_top(30.0), 12.0, 400, c.dim);
+    a.cut_top(8.0);
+    let step = a.w / 7.0;
+    for (i, ready) in READY.iter().enumerate() {
+        let r = rect(a.x + step * (i % 7) as f32, a.y + 36.0 * (i / 7) as f32, step, 32.0).center(26.0, 26.0);
+        let on = *ready == hex;
+        l.ui.p.circle(r.cx(), r.cy(), 10.6, c.dim);
+        l.ui.p.circle(r.cx(), r.cy(), 10.0, Color::parse(ready).unwrap_or(now));
+        if on {
+            l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
+        }
+        l.ui.spot(r, ready, 13.0, Act::Set(Rc::new(|c| c.bar.fill_colour = ready.to_string()))).role = Role::Radio(on);
     }
 }
 

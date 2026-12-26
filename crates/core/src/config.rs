@@ -186,6 +186,10 @@ pub struct Bar {
     pub reserve_space: bool,
     /// Glass from side to side behind the bar, in place of the desktop.
     pub filled: bool,
+    /// The strip has a colour of its own, `#rrggbb`, and so much of it: 1 hides what is behind.
+    pub fill_own: bool,
+    pub fill_colour: String,
+    pub fill_density: f32,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -204,6 +208,14 @@ pub struct Bar {
 }
 
 impl Bar {
+    pub const FILL: &str = "#1e3a5f";
+    pub const DENSITY_MIN: f32 = 0.2;
+    /// Enough to see the colour, and still glass.
+    pub const TINTED: f32 = 0.6;
+    /// The colour of its own that the strip has, with how much covers what is behind.
+    pub fn fill(&self) -> Option<Color> {
+        Color::parse(&self.fill_colour).filter(|_| self.fill_own).map(|c| c.alpha(self.fill_density))
+    }
     /// Below zero: at the left edge. Above: at the right one.
     pub fn seat(&self, i: Island) -> i8 {
         self.right.contains(&i) as i8 - self.left.contains(&i) as i8
@@ -368,6 +380,9 @@ impl Default for Bar {
             hide: Hide::Never,
             reserve_space: true,
             filled: false,
+            fill_own: false,
+            fill_colour: Bar::FILL.into(),
+            fill_density: 1.0,
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
@@ -475,6 +490,10 @@ impl Config {
         self.bar.right.retain(|i| *i != Island::Pill && !left.contains(i));
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
+        self.bar.fill_density = if self.bar.fill_density.is_finite() { self.bar.fill_density.clamp(Bar::DENSITY_MIN, 1.0) } else { 1.0 };
+        if Color::parse(&self.bar.fill_colour).is_none() {
+            self.bar.fill_colour = Bar::FILL.into();
+        }
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
@@ -558,6 +577,14 @@ mod tests {
         let copy = p.with_extension("broken.toml");
         assert_eq!(std::fs::read_to_string(&copy).unwrap(), "[look\ntint = 0.5");
         let _ = (std::fs::remove_file(p), std::fs::remove_file(copy));
+    }
+    #[test]
+    fn the_strip_can_have_its_own_colour() {
+        let bar = |s: &str| Config::parse(&format!("[bar]\n{s}")).bar;
+        assert_eq!(bar("fill_colour = \"#ff0000\"").fill(), None, "only when asked for");
+        assert_eq!(bar("fill_own = true\nfill_colour = \"#ff0000\"\nfill_density = 0.5").fill(), Some(smooth_shapes::color::rgb(0xff0000).alpha(0.5)));
+        let odd = bar("fill_own = true\nfill_colour = \"red\"\nfill_density = -3.0");
+        assert_eq!((odd.fill_colour.as_str(), odd.fill_density), (Bar::FILL, Bar::DENSITY_MIN));
     }
     #[test]
     fn values_are_clamped() {

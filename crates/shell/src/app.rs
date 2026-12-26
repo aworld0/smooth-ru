@@ -1230,7 +1230,7 @@ impl App {
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
+        wins::FOLLOW.store(c.bar.hide == Hide::Covered || c.bar.filled && c.look.glass == smooth_core::config::Glass::Live, Relaxed);
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
@@ -1325,6 +1325,9 @@ impl App {
         let mut covered: Vec<isize> = vec![];
         self.reached.clear();
         for s in &self.screens {
+            if self.st.cfg.bar.filled {
+                s.look_below(&self.st);
+            }
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
             if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
@@ -1588,7 +1591,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::Colour, &c.bar.fill_colour)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1936,6 +1939,11 @@ impl App {
     // Settings and files.
 
     /// Change the settings and do whatever follows from the change.
+    /// Write the colour of the strip into its field.
+    pub fn show_colour(&mut self) {
+        self.st.drafts.insert(Field::Colour, TextBox::new(&self.st.cfg.bar.fill_colour));
+        self.dirty |= topic::EDIT;
+    }
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
@@ -1966,8 +1974,17 @@ impl App {
         }
         let g = |c: &Config| {
             let g = &c.general;
-            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide)
+            (g.replace_taskbar, g.win_key, g.alt_tab, g.media_keys, g.clips_key && c.feeds.clipboard, c.bar.reserve_space, c.bar.hide, (c.bar.filled, c.look.glass))
         };
+        let fill = |c: &Config| (c.bar.filled, c.bar.fill());
+        if fill(&was) != fill(&now) {
+            for s in &self.screens {
+                let _ = s.tone_floor(&self.st);
+            }
+        }
+        if was.bar.fill_colour != now.bar.fill_colour {
+            self.show_colour();
+        }
         if g(&was) != g(&now) {
             self.take_over();
             self.look_around();

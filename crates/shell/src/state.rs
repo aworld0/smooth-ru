@@ -111,6 +111,7 @@ pub enum Field {
     Limits,
     Name,
     Font,
+    Colour,
     Filter,
     /// The search in what was copied.
     Clips,
@@ -124,6 +125,10 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    /// The palette for the strip: its square, the row of hues, and how much colour there is.
+    Shade,
+    Hue,
+    Density,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -421,6 +426,8 @@ pub struct State {
     pub main: isize,
     pub claude_ready: bool,
     pub autostart: bool,
+    /// Where the palette stands. Greys and black have no hue of their own to go back to.
+    pub mixing: (f32, f32, f32),
 }
 
 impl State {
@@ -501,6 +508,7 @@ impl State {
             main: 0,
             claude_ready: false,
             autostart: false,
+            mixing: (0.0, 0.0, 0.0),
         }
     }
     pub fn today(&self) -> Date {
@@ -516,6 +524,14 @@ impl State {
     }
     pub fn clock(&self, minutes: i64) -> String {
         smooth_core::date::clock(minutes, self.h24())
+    }
+    /// The colour of the strip as hue, saturation and brightness.
+    pub fn shade(&self) -> (f32, f32, f32) {
+        let ((h, s, v), hex) = (self.mixing, &self.cfg.bar.fill_colour);
+        if Color::from_hsv(h, s, v).hex() == *hex {
+            return self.mixing;
+        }
+        Color::parse(hex).unwrap_or(Color::BLACK).hsv()
     }
     pub fn draft(&self, f: Field) -> &str {
         self.drafts.get(&f).map_or("", |t| t.text.as_str())

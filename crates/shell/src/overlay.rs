@@ -8,14 +8,14 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{ui_color, Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_compose::{ui_color, Backdrop, Bitmap, Desk, Gfx, GlassStyle, Layer, Thumbs};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
 use smooth_platform::taskbar::Strip;
 use smooth_platform::util::Monitor;
 use smooth_platform::wins::Landing;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -142,6 +142,11 @@ pub struct Overlay {
     /// its blur; in its own it takes only what lies right behind.
     under: isize,
     _below: DesktopWindowTarget,
+    /// Lies under that strip and shows the desktop. A window often ends a few pixels below the edge, or only its shadow
+    /// does, and the blur would spread that over the whole strip. It makes way for a window that goes further.
+    lining: isize,
+    desk: RefCell<Option<Desk>>,
+    deep: Cell<bool>,
     /// The strip behind the whole bar, when that is wanted: its place, what is seen through it, and the tint.
     floor: [SpriteVisual; 3],
     /// Something above it moves all the time, so it is kept fresh all the time.
@@ -187,18 +192,33 @@ pub struct Overlay {
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
         let h = Self::strip_height(st, m);
-        let under = win::pane(m.x, if st.cfg.bar.edge == Edge::Top { m.y } else { m.y + m.h - h }, m.w, h)?;
-        let (show, input) = win::pair(m.x, m.y, m.w, m.h).inspect_err(|_| win::destroy(under))?;
-        Self::inside(gfx, st, m, under, show, input).inspect_err(|_| {
-            win::destroy(input);
-            win::destroy(show);
-            win::destroy(under);
-        })
+        let y = if st.cfg.bar.edge == Edge::Top { m.y } else { m.y + m.h - h };
+        let lining = win::pane(m.x, y, m.w, h)?;
+        let under = win::pane(m.x, y, m.w, h).inspect_err(|_| win::destroy(lining))?;
+        let (show, input) = win::pair(m.x, m.y, m.w, m.h).inspect_err(|_| [under, lining].into_iter().for_each(win::destroy))?;
+        Self::inside(gfx, st, m, (lining, under), show, input).inspect_err(|_| [input, show, under, lining].into_iter().for_each(win::destroy))
+    }
+    /// The part of the strip that a window has to reach to be seen through it: `left, top, right, bottom`.
+    fn depth(&self, st: &State) -> (i32, i32, i32, i32) {
+        let (m, h, edge) = (&self.m, Self::strip_height(st, &self.m), (14.0 * self.m.scale).round() as i32);
+        match st.cfg.bar.edge {
+            Edge::Top => (m.x, m.y, m.x + m.w, m.y + h - edge),
+            Edge::Bottom => (m.x, m.y + m.h - h + edge, m.x + m.w, m.y + m.h),
+        }
+    }
+    /// Look whether a window lies under the strip by now.
+    pub fn look_below(&self, st: &State) {
+        let area = self.depth(st);
+        let deep = st.wins.iter().any(|w| !w.minimized && smooth_platform::wins::reaches(w.hwnd, self.m.id, area));
+        if self.deep.replace(deep) != deep {
+            let _ = self.lay_floor(st);
+            let _ = self.freshen(Self::STIR);
+        }
     }
     fn strip_height(st: &State, m: &Monitor) -> i32 {
         (layout::STRIP * m.scale * st.cfg.general.size.factor()).round() as i32
     }
-    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, under: isize, show: isize, input: isize) -> Result<Overlay> {
+    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, (lining, under): (isize, isize), show: isize, input: isize) -> Result<Overlay> {
         let scale = m.scale * st.cfg.general.size.factor();
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
@@ -228,6 +248,9 @@ impl Overlay {
             _target: target,
             under,
             _below: below,
+            lining,
+            desk: RefCell::new(None),
+            deep: Cell::new(false),
             floor,
             restless: Cell::new(false),
             bars,
@@ -318,6 +341,19 @@ impl Overlay {
             root.SetIsVisible(on)?;
             win::visible(self.under, on);
         }
+        let lined = on && matches!(self.style.backdrop, Backdrop::Live) && !Self::covered(st) && !self.deep.get();
+        let mut desk = self.desk.borrow_mut();
+        if !lined || !desk.as_ref().is_some_and(Desk::fresh) {
+            let had = desk.take().is_some();
+            if lined {
+                let (m, h) = (&self.m, Self::strip_height(st, &self.m));
+                *desk = Desk::new(self.lining, m.x, if st.cfg.bar.edge == Edge::Top { m.y } else { m.y + m.h - h }, m.w, h);
+            }
+            if had != desk.is_some() {
+                win::visible(self.lining, desk.is_some());
+            }
+        }
+        drop(desk);
         // On a strip of the same glass a shadow is only dirt, and what is behind has been blurred already. What has grown
         // into a panel lies above other things.
         let solid = matches!(self.style.backdrop, Backdrop::Solid);
@@ -332,12 +368,29 @@ impl Overlay {
     fn paint_floor(&self, st: &State) -> Result<()> {
         let (c, p) = (&self.gfx.compositor, &st.pal);
         let solid = p.solid.mix(smooth_core::color::Color::BLACK, if p.dark { 0.4 } else { 0.1 });
-        let [_, pane, tint] = &self.floor;
+        let [_, pane, _] = &self.floor;
         pane.SetBrush(&self.style.brush(c, p, solid)?)?;
-        let col = p.tint.1.alpha(p.tint.1.a * 0.5);
-        tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
-        tint.SetIsVisible(!matches!(self.style.backdrop, Backdrop::Solid))?;
+        self.tone_floor(st)
+    }
+    /// Only the colour on top of it, which is quick enough to follow the pointer over the palette.
+    pub fn tone_floor(&self, st: &State) -> Result<()> {
+        let [_, pane, tint] = &self.floor;
+        let (own, glass) = (st.cfg.bar.fill(), st.pal.tint.1);
+        let col = own.unwrap_or(glass.alpha(glass.a * 0.5));
+        tint.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(col))?)?;
+        tint.SetIsVisible(own.is_some() || !matches!(self.style.backdrop, Backdrop::Solid))?;
+        let full = Self::covered(st);
+        pane.SetIsVisible(!full)?;
+        if full {
+            // The least change of it would show.
+            smooth_compose::glass::put(tint, h!("Opacity"), 1.0)?;
+        } else if self.restless.get() {
+            self.stir(Self::STIR, true)?;
+        }
         self.lay_floor(st)
+    }
+    fn covered(st: &State) -> bool {
+        st.cfg.bar.fill().is_some_and(|c| c.a >= 1.0)
     }
 
     /// Windows blurs again only where something has changed, and such a piece does not match the rest of something this
@@ -349,6 +402,10 @@ impl Overlay {
         self.stir(time, false)
     }
     fn stir(&self, time: Duration, always: bool) -> Result<()> {
+        // Under a colour that covers everything there is nothing to keep fresh.
+        if !self.floor[1].IsVisible()? {
+            return Ok(());
+        }
         let a = self.gfx.compositor.CreateScalarKeyFrameAnimation()?;
         a.InsertKeyFrame(0.0, 1.0)?;
         a.InsertKeyFrame(0.5, 0.985)?;
@@ -811,6 +868,7 @@ impl Overlay {
     fn wake(&mut self) {
         self.hide_at = None;
         win::visible(self.show, true);
+        win::raise(self.lining);
         win::raise(self.under);
         win::raise(self.show);
         win::raise(self.input);
@@ -958,6 +1016,7 @@ impl Overlay {
     }
     pub fn raise(&self) {
         if self.side != Side::Gone {
+            win::raise(self.lining);
             win::raise(self.under);
             win::raise(self.show);
             win::raise(self.input);
@@ -976,6 +1035,8 @@ impl Drop for Overlay {
         win::destroy(self.input);
         win::destroy(self.show);
         win::destroy(self.under);
+        self.desk.take();
+        win::destroy(self.lining);
     }
 }
 

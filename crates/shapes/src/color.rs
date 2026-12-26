@@ -62,13 +62,35 @@ impl Color {
         let m = l - c / 2.0;
         Color { r: r + m, g: g + m, b: b + m, a: 1.0 }
     }
+    /// Hue in degrees, saturation and brightness: the three that a palette shows.
+    pub fn hsv(self) -> (f32, f32, f32) {
+        let (mx, mn) = (self.r.max(self.g).max(self.b), self.r.min(self.g).min(self.b));
+        (self.hsl().0, if mx > 0.0 { (mx - mn) / mx } else { 0.0 }, mx)
+    }
+    pub fn from_hsv(h: f32, s: f32, v: f32) -> Color {
+        let pure = Color::from_hsl(h, 1.0, 0.5);
+        Color::BLACK.mix(Color::WHITE.mix(pure, s), v)
+    }
     pub fn hex(self) -> String {
         let q = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         format!("#{:02x}{:02x}{:02x}", q(self.r), q(self.g), q(self.b))
     }
     pub fn parse(s: &str) -> Option<Color> {
         let h = s.trim().trim_start_matches('#');
-        (h.len() == 6).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(rgb)
+        (h.len() == 6 && h.is_ascii()).then(|| u32::from_str_radix(h, 16).ok()).flatten().map(rgb)
+    }
+    /// What somebody types: `#rrggbb`, `#rgb`, or three numbers up to 255.
+    pub fn typed(s: &str) -> Option<Color> {
+        let h = s.trim().trim_start_matches('#');
+        if h.len() == 3 && h.is_ascii() {
+            return Color::parse(&h.chars().flat_map(|c| [c, c]).collect::<String>());
+        }
+        let n: Vec<&str> = s.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty()).collect();
+        if let ([r, g, b], None) = (&n[..], Color::parse(s)) {
+            let v = |x: &str| x.parse::<u8>().ok().map(u32::from);
+            return Some(rgb(v(r)? << 16 | v(g)? << 8 | v(b)?));
+        }
+        Color::parse(s)
     }
 }
 
@@ -213,6 +235,24 @@ mod tests {
         for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0xd76689] {
             let (h, s, l) = rgb(c).hsl();
             assert_eq!(Color::from_hsl(h, s, l).hex(), rgb(c).hex());
+        }
+    }
+    #[test]
+    fn hsv_round_trip() {
+        for c in [0x336699, 0xffcc00, 0x10ff80, 0x7f7f7f, 0x000000, 0xffffff, 0xd76689] {
+            let (h, s, v) = rgb(c).hsv();
+            assert_eq!(Color::from_hsv(h, s, v).hex(), rgb(c).hex());
+        }
+    }
+    #[test]
+    fn colours_can_be_typed_in_several_ways() {
+        let hex = |s| Color::typed(s).map(Color::hex);
+        for s in ["#ff8000", "FF8000", " 255, 128, 0 ", "255 128 0", "rgb(255,128,0)"] {
+            assert_eq!(hex(s).as_deref(), Some("#ff8000"), "{s}");
+        }
+        assert_eq!(hex("#f80").as_deref(), Some("#ff8800"));
+        for s in ["", "red", "256 0 0", "1 2", "цвет", "#ггг", "1 2 3 4"] {
+            assert_eq!(hex(s), None, "{s}");
         }
     }
     #[test]

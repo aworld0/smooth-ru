@@ -6,6 +6,7 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::*;
+use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, GetWindowRect};
 use windows_numerics::Matrix3x2;
 
 type Shared = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT;
@@ -200,5 +201,52 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, k: f32, size: (f32, f32), radius: f32
 impl Drop for Thumbs {
     fn drop(&mut self) {
         self.clear();
+    }
+}
+
+/// A live piece of the desktop, without the windows on it, that fills one of ours.
+pub struct Desk {
+    id: isize,
+    source: HWND,
+    whole: RECT,
+}
+impl Desk {
+    fn found() -> Option<(HWND, RECT)> {
+        unsafe {
+            let h = FindWindowW(w!("Progman"), None).ok()?;
+            let mut r = RECT::default();
+            GetWindowRect(h, &mut r).ok()?;
+            Some((h, r))
+        }
+    }
+    /// `x`, `y`: where our window is on the screen.
+    pub fn new(win: isize, x: i32, y: i32, w: i32, h: i32) -> Option<Desk> {
+        let (source, whole) = Self::found()?;
+        unsafe {
+            let id = DwmRegisterThumbnail(HWND(win as _), source).ok()?;
+            let (l, t) = (x - whole.left, y - whole.top);
+            let p = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_VISIBLE | DWM_TNP_RECTDESTINATION | DWM_TNP_RECTSOURCE | DWM_TNP_OPACITY,
+                rcDestination: RECT { left: 0, top: 0, right: w, bottom: h },
+                rcSource: RECT { left: l, top: t, right: l + w, bottom: t + h },
+                opacity: 255,
+                fVisible: true.into(),
+                ..Default::default()
+            };
+            let d = Desk { id, source, whole };
+            DwmUpdateThumbnailProperties(id, &p).ok()?;
+            Some(d)
+        }
+    }
+    /// Explorer has not started anew since, and the screens are where they were.
+    pub fn fresh(&self) -> bool {
+        Self::found() == Some((self.source, self.whole))
+    }
+}
+impl Drop for Desk {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DwmUnregisterThumbnail(self.id);
+        }
     }
 }
