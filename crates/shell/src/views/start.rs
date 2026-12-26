@@ -7,7 +7,7 @@ use smooth_core::{rect, Rect};
 const PAD: f32 = 18.0;
 const COLS: usize = 6;
 const TILE: f32 = 92.0;
-pub const ROWS: usize = 7;
+const ROWS: usize = 7;
 const ROW: f32 = 50.0;
 /// The card next to the results: its picture, names and button, and a line for everything else that can be done.
 const CARD: f32 = 198.0;
@@ -155,7 +155,9 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.empty(a, g::SEARCH, tr("Nothing found"), st.draft(Field::Search));
         return;
     }
-    for (i, h) in st.results.iter().take(ROWS).enumerate() {
+    // There may be more than fit; the chosen one is always among those shown.
+    let first = (st.selected + 1).saturating_sub(ROWS);
+    for (i, h) in st.results.iter().enumerate().skip(first).take(ROWS) {
         let r = a.cut_top(ROW);
         let q = r.inset(0.0, 1.5);
         if i == st.selected {

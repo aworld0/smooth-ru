@@ -276,7 +276,8 @@ pub fn wallpapers(link: &Link) {
 }
 
 static QUERY: AtomicU64 = AtomicU64::new(0);
-pub fn files(link: &Link, query: String) {
+/// Files by name; `everywhere` asks the list of all disks too.
+pub fn files(link: &Link, query: String, everywhere: bool) {
     let link = link.clone();
     let turn = QUERY.fetch_add(1, SeqCst) + 1;
     thread("files", move || {
@@ -287,7 +288,13 @@ pub fn files(link: &Link, query: String) {
         if current() {
             link.send(Msg::Files(query.clone(), hits.clone()));
         }
-        if hits.len() < MAX && current() {
+        if let Some(more) = everywhere.then(|| os::disks::find(&query, 24, &current)).flatten() {
+            let new: Vec<_> = more.into_iter().filter(|m| !hits.iter().any(|h| h.path.eq_ignore_ascii_case(&m.path))).collect();
+            if !new.is_empty() && current() {
+                hits.extend(new);
+                link.send(Msg::Files(query, hits));
+            }
+        } else if hits.len() < MAX && current() {
             let more = os::files::elsewhere(&query, MAX - hits.len());
             if !more.is_empty() && current() {
                 hits.extend(more);

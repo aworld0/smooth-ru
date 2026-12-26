@@ -250,6 +250,17 @@ So two things have to stay as they are, because older versions rely on them: the
 GitHub answers “not found” for a repository that is not public. In that case Smooth asks `gh`, GitHub's own command line tool, if it is installed;
 it signs in by itself, and Smooth never sees a token.
 
+## Finding files
+
+First comes what the index of Windows knows about the user's own folders. Below everything else come files from all NTFS disks, by name
+(`core/names.rs`, `platform/disks.rs`). The names are read once after the start: an administrator reads the table of the disk
+(`FSCTL_ENUM_USN_DATA`), anybody else walks through the folders with four threads. After that only the change journal is read, by a search and
+every half hour, because the journal of a busy disk goes back some hours. No service, no other rights, nothing written, and no disk is held open.
+
+The list keeps folded names and the numbers of files. The best ones are opened by number, which gives the real name and place and drops what is
+gone. Measured with 4.5 million files: 88 MB, 8 s to read them as administrator and 12 s without, 10 to 60 ms for a search.
+Of a file with several names (hard links) only one is known, and disks that are not NTFS are left alone.
+
 ## Files
 
 In `%LOCALAPPDATA%\Smooth` (or the folder in `SMOOTH_HOME`):

@@ -8,6 +8,8 @@ pub struct Hit {
     pub name: String,
     pub path: String,
     pub folder: bool,
+    /// Its place among the results.
+    pub score: i32,
 }
 
 /// Files and folders under the user's profile whose name contains every word of `query`.
@@ -52,7 +54,7 @@ fn find(dir: &str, filter: &str, max: usize) -> Result<Vec<Hit>> {
     let items = dir.CreateItemQueryWithOptions(&o)?.GetItemsAsync(0, max as u32)?.join()?;
     Ok(items
         .into_iter()
-        .filter_map(|i| Some(Hit { name: i.Name().ok()?.to_string(), path: i.Path().ok()?.to_string(), folder: i.IsOfType(StorageItemTypes::Folder).unwrap_or(false) }))
+        .filter_map(|i| Some(Hit { name: i.Name().ok()?.to_string(), path: i.Path().ok()?.to_string(), folder: i.IsOfType(StorageItemTypes::Folder).unwrap_or(false), score: 60 }))
         .filter(|h| !h.path.is_empty() && !OF_NO_USE.iter().any(|p| h.path.contains(p)))
         .collect())
 }

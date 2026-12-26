@@ -616,6 +616,18 @@ impl App {
             }
             return;
         }
+        // The list of results follows the chosen one.
+        if self.screens[n].surface(slot).is_some_and(|s| s.what == What::Start) && !self.st.draft(Field::Search).trim().is_empty() {
+            self.turned += delta;
+            let steps = self.turned / 120;
+            self.turned -= steps * 120;
+            let to = self.st.selected.saturating_add_signed(-steps as isize).min(self.st.results.len().saturating_sub(1));
+            if to != self.st.selected {
+                self.st.selected = to;
+                self.dirty |= topic::SEARCH;
+            }
+            return;
+        }
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
             s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH)
@@ -763,7 +775,7 @@ impl App {
             VK_TAB => return self.step(if shift { -1 } else { 1 }),
             VK_UP | VK_DOWN if menu => return self.step(if k == VK_UP { -1 } else { 1 }),
             VK_UP | VK_DOWN if searching && self.focus.is_none() => {
-                let n = self.st.results.len().min(crate::views::start::ROWS);
+                let n = self.st.results.len();
                 if n > 0 {
                     self.st.selected = (self.st.selected + if k == VK_UP { n - 1 } else { 1 }) % n;
                     self.dirty |= topic::SEARCH;

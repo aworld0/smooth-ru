@@ -89,7 +89,7 @@ pub fn pins_changed(st: &mut State) {
 }
 pub fn file_hit(f: &smooth_platform::files::Hit) -> Hit {
     let dir = std::path::Path::new(&f.path).parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
-    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), 60);
+    let mut h = hit(&f.name, &dir, IconRef::File(f.path.clone()), if f.folder { tr("Folder") } else { tr("File") }, Act::Url(f.path.clone()), f.score);
     h.more = vec![(g::FOLDER, tr("Show in folder"), Act::Reveal(f.path.clone())), (g::COPY, tr("Copy the path"), Act::Copy(f.path.clone()))];
     h
 }
@@ -250,10 +250,19 @@ mod tests {
         assert!(results(&state(), "zzzz").iter().any(|h| matches!(&h.act, Act::Url(u) if u.contains("zzzz"))));
     }
     #[test]
+    fn files_from_all_disks_stay_below_everything_else() {
+        let st = state();
+        let mut v = results(&st, "note");
+        let before: Vec<_> = v.iter().map(|h| h.title.clone()).collect();
+        v.extend((0..3).map(|i| file_hit(&smooth_platform::files::Hit { name: format!("note {i}"), path: format!(r"D:\note {i}"), folder: false, score: 39 - i })));
+        sort(&mut v);
+        assert_eq!(v.iter().map(|h| h.title.clone()).collect::<Vec<_>>(), [before, vec!["note 0".into(), "note 1".into(), "note 2".into()]].concat());
+    }
+    #[test]
     fn refresh_drops_uninstalled_apps_and_keeps_files() {
         let mut st = state();
         let mut prev = results(&st, "notep");
-        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false }));
+        prev.push(file_hit(&smooth_platform::files::Hit { name: "notes.txt".into(), path: r"C:\notes.txt".into(), folder: false, score: 60 }));
         st.apps.retain(|a| a.id != "notepad");
         let after = refresh(&st, "notep", &prev);
         assert!(!after.iter().any(|h| matches!(&h.act, Act::Launch(id) if id == "notepad")));

@@ -111,6 +111,21 @@ fn main() {
                     println!("  elsewhere: {} in {:?}", files::elsewhere(q, 8).len(), t.elapsed());
                 }
             }
+            // All disks by name: how long it takes to read them, and then to find something.
+            "disks" => {
+                let t = Instant::now();
+                disks::keep(true);
+                while t.elapsed().as_secs() < 100 && disks::known().len() < 2 {
+                    wait(100);
+                }
+                println!("{:?} after {:?}, 5 s of them waiting", disks::known(), t.elapsed());
+                for q in std::env::args().skip(2) {
+                    let t = Instant::now();
+                    let r = disks::find(&q, 24, &|| true).unwrap_or_default();
+                    println!("{q}: {} in {:?}", r.len(), t.elapsed());
+                    r.iter().take(3).for_each(|h| println!("   {}", h.path));
+                }
+            }
             "tidy" => util::give_back(),
             // Time to look at the process from outside.
             "pause" => wait(4000),

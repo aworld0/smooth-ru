@@ -591,7 +591,7 @@ impl App {
             Tick::Files => {
                 let q = self.st.draft(Field::Search).trim().to_string();
                 if self.st.cfg.search.files && q.chars().count() >= 2 {
-                    jobs::files(&self.link, q);
+                    jobs::files(&self.link, q, self.st.cfg.search.everywhere);
                 }
             }
             Tick::Towns => {
@@ -1851,6 +1851,7 @@ impl App {
         self.after(Tick::Update, if news == Some(News::Updated) { 1000 } else { 40_000 });
         // By then the old copy has seen that this one is well.
         self.after(Tick::Clean, 40_000);
+        os::disks::keep(self.st.cfg.search.files && self.st.cfg.search.everywhere);
         let own = own.to_string();
         match news {
             Some(News::Updated) => self.say_update(&tr("Smooth is now {}").replace("{}", &own), tr("Click to see what is new")),
@@ -1961,6 +1962,9 @@ impl App {
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
+        }
+        if was.search != now.search {
+            os::disks::keep(now.search.files && now.search.everywhere);
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;
