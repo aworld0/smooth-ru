@@ -1101,9 +1101,9 @@ impl App {
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
     }
-    /// Without transparency in Windows there is nothing to blur.
+    /// Without transparency in Windows there is nothing live to blur. A picture of the wallpaper needs none.
     fn solid(&self) -> bool {
-        !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
+        self.st.cfg.look.glass == Glass::Solid || (self.st.cfg.look.glass == Glass::Live && !self.st.look.transparency)
     }
     fn wallpaper_glass(&self) -> bool {
         self.st.cfg.look.glass == Glass::Wallpaper || (self.st.cfg.look.glass == Glass::Live && !util::win11())

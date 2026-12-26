@@ -181,6 +181,8 @@ pub struct Bar {
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
+    /// A plain colour from side to side behind the bar, in place of the desktop.
+    pub filled: bool,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
@@ -332,6 +334,7 @@ impl Default for Bar {
             floating_panels: false,
             hide: Hide::Never,
             reserve_space: true,
+            filled: false,
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,

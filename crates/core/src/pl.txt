@@ -501,3 +501,7 @@ You decide that in the settings, under Privacy = Włączysz to w ustawieniach, w
 Needs “Remember what I copy”, under Privacy = Wymaga „Zapamiętuj, co kopiuję” w Prywatności
 Screenshots = Zrzuty ekranu
 They wait in the pill for a moment, to be dragged where you need them = Czekają chwilę w pigułce, by przeciągnąć je, gdzie trzeba
+Transparency is off in Windows = Przezroczystość jest wyłączona w Windows
+So the live background is a plain colour = Dlatego tło na żywo jest jednolite
+Fill the strip behind the bar = Wypełnij pas za paskiem
+A plain colour instead of the desktop = Jednolity kolor zamiast pulpitu

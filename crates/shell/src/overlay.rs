@@ -8,7 +8,7 @@ use crate::views;
 use crate::win;
 use smooth_compose::parts::{Frame, Lens};
 use smooth_compose::play::{Away, Carrier, Held, Touch};
-use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
+use smooth_compose::{ui_color, Backdrop, Bitmap, Gfx, GlassStyle, Layer, Thumbs};
 use smooth_core::config::{Edge, Island};
 use smooth_core::{rect, Rect};
 use smooth_motion::Motion;
@@ -21,6 +21,7 @@ use windows::core::*;
 use windows::Win32::System::WinRT::Composition::ICompositorDesktopInterop;
 use windows::UI::Composition::Desktop::DesktopWindowTarget;
 use windows::UI::Composition::*;
+use windows_numerics::{Vector2, Vector3};
 
 /// Something open on a screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -136,6 +137,8 @@ pub struct Overlay {
     pub input: isize,
     gfx: Rc<Gfx>,
     _target: DesktopWindowTarget,
+    /// The colour behind the whole bar, when that is wanted.
+    floor: SpriteVisual,
     /// The islands, and what opens above them.
     bars: ContainerVisual,
     panels: ContainerVisual,
@@ -192,6 +195,9 @@ impl Overlay {
         let (bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
+        let floor = c.CreateSpriteVisual()?;
+        floor.SetIsVisible(false)?;
+        root.Children()?.InsertAtTop(&floor)?;
         root.Children()?.InsertAtTop(&touch.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
@@ -203,6 +209,7 @@ impl Overlay {
             input,
             gfx: gfx.clone(),
             _target: target,
+            floor,
             bars,
             panels,
             touch,
@@ -270,6 +277,21 @@ impl Overlay {
         Ok(())
     }
 
+    /// As high as the space that is kept free, so that it meets maximised windows without a gap.
+    fn lay_floor(&self, st: &State) -> Result<()> {
+        let on = st.cfg.bar.filled && self.side == Side::Here;
+        if on {
+            let h = (layout::STRIP * self.scale).round();
+            let y = if st.cfg.bar.edge == Edge::Top { 0.0 } else { self.m.h as f32 - h };
+            // Darker than the islands, or they would melt into it.
+            let col = st.pal.solid.mix(smooth_core::color::Color::BLACK, if st.pal.dark { 0.4 } else { 0.1 });
+            self.floor.SetOffset(Vector3 { X: 0.0, Y: y, Z: 0.0 })?;
+            self.floor.SetSize(Vector2 { X: self.m.w as f32, Y: h })?;
+            self.floor.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(col))?)?;
+        }
+        self.floor.SetIsVisible(on)
+    }
+
     /// Keep maximised windows off the bar.
     pub fn reserve(&mut self, st: &State, on: bool) {
         if !on {
@@ -293,6 +315,7 @@ impl Overlay {
 
     /// Bring everything on this screen in line with the state.
     pub fn refresh(&mut self, st: &State, motion: Motion, shown: &Shown, dirty: u32) -> Result<()> {
+        self.lay_floor(st)?;
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
         let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
@@ -678,6 +701,7 @@ impl Overlay {
     /// Step aside, or come back. `from`: where along the bar the pointer is, if it is on this screen.
     pub fn step_aside(&mut self, st: &State, motion: Motion, side: Side, from: Option<f32>) {
         let was = std::mem::replace(&mut self.side, side);
+        let _ = self.lay_floor(st);
         if was == side {
             return;
         }

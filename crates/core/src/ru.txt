@@ -509,3 +509,7 @@ character|characters = символ|символа|символов
 day|days = день|дня|дней
 account with limits|accounts with limits = аккаунт с лимитами|аккаунта с лимитами|аккаунтов с лимитами
 reset left to use|resets left to use = сброс в запасе|сброса в запасе|сбросов в запасе
+Transparency is off in Windows = В Windows выключена прозрачность
+So the live background is a plain colour = Поэтому «Живой» выглядит сплошным
+Fill the strip behind the bar = Залить полосу под панелью
+A plain colour instead of the desktop = Ровный цвет вместо рабочего стола
