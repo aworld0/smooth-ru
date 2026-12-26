@@ -394,7 +394,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 }
                 if st.wifi_ask.as_deref() == Some(&w.ssid) {
                     let mut f = a.cut_top(46.0).inset(0.0, 4.0);
-                    ui.button(f.cut_right(90.0), None, tr("Connect"), Kind::Primary, Act::Submit(Field::WifiPassword));
+                    ui.button(f.cut_right(smooth_core::i18n::sign("90", "112").parse().unwrap_or(90.0)), None, tr("Connect"), Kind::Primary, Act::Submit(Field::WifiPassword));
                     f.cut_right(8.0);
                     ui.field(f, Field::WifiPassword, tr("Password"), Some(g::KEY), 13.0);
                 }

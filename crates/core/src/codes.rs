@@ -26,6 +26,9 @@ const HINTS: &[&str] = &[
     "codice",
     "bestätigung",
     "bestatigung",
+    "код",
+    "одноразов",
+    "никому не",
 ];
 
 fn plausible(tok: &str) -> bool {
@@ -43,7 +46,7 @@ pub fn find(text: &str) -> Option<String> {
     if !HINTS.iter().any(|h| low.contains(h)) {
         return None;
     }
-    let hint_at = HINTS.iter().filter_map(|h| low.find(h)).min().unwrap_or(0);
+    let hint_at = HINTS.iter().filter_map(|h| low.find(h)).min().map_or(0, |b| low[..b].chars().count());
     let bytes: Vec<char> = text.chars().collect();
     let mut toks: Vec<(usize, String, bool)> = Vec::new();
     let mut i = 0;

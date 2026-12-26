@@ -146,6 +146,14 @@ pub struct SystemLook {
     /// The accent colour of Windows as `0xrrggbb`. Programs with moving wallpapers can keep it in step with the picture.
     pub accent: Option<u32>,
 }
+/// Windows itself, or its dates and numbers, are in Russian.
+pub fn system_russian() -> bool {
+    let mut lang = [0u16; 85];
+    unsafe {
+        windows::Win32::Globalization::GetUserDefaultLocaleName(&mut lang);
+        windows::Win32::Globalization::GetUserDefaultUILanguage() & 0x3ff == 0x19 || text(&lang).starts_with("ru")
+    }
+}
 pub fn system_look() -> SystemLook {
     const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     unsafe {

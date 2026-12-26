@@ -13,12 +13,27 @@ pub fn fold(c: char) -> char {
         'ú' | 'ù' | 'û' | 'ü' | 'ů' => 'u',
         'ź' | 'ż' | 'ž' => 'z',
         'ý' | 'ÿ' => 'y',
+        'ё' => 'е',
         c => c,
     }
 }
 
-/// Higher is better; `None` when `query` does not match. Every query word must match somewhere.
+/// The same keys on the other of the two layouts, Russian and English: `ыеуфь` ↔ `steam`.
+pub fn other_layout(s: &str) -> String {
+    const EN: &str = "`qwertyuiop[]asdfghjkl;'zxcvbnm,.";
+    const RU: &str = "ёйцукенгшщзхъфывапролджэячсмитьбю";
+    let swap = |c: char| EN.chars().zip(RU.chars()).find_map(|(e, r)| if c == e { Some(r) } else { (c == r).then_some(e) });
+    s.to_lowercase().chars().map(|c| swap(c).unwrap_or(c)).collect()
+}
+
+/// Higher is better; `None` when `query` does not match. What was typed on the wrong layout counts for a little less, and
+/// only when the letters stand together in the name.
 pub fn score(query: &str, name: &str) -> Option<i32> {
+    typed(query, name).or_else(|| if query.chars().count() < 3 { None } else { typed(&other_layout(query), name).filter(|s| *s >= 500).map(|s| s - 50) })
+}
+
+/// Every query word must match somewhere.
+fn typed(query: &str, name: &str) -> Option<i32> {
     let name: Vec<char> = name.chars().collect();
     let low: Vec<char> = name.iter().map(|&c| fold(c)).collect();
     let start = |i: usize| i == 0 || !low[i - 1].is_alphanumeric() || (name[i].is_uppercase() && name[i - 1].is_lowercase()) || (low[i].is_ascii_digit() && !low[i - 1].is_ascii_digit());
@@ -88,7 +103,7 @@ pub fn shortcut(query: &str) -> Option<(&'static str, String)> {
     let (name, base) = match key.to_lowercase().as_str() {
         "yt" => ("YouTube", "https://www.youtube.com/results?search_query="),
         "gh" => ("GitHub", "https://github.com/search?q="),
-        "wiki" | "w" => ("Wikipedia", "https://en.wikipedia.org/w/index.php?search="),
+        "wiki" | "w" => ("Wikipedia", if crate::i18n::russian() { "https://ru.wikipedia.org/w/index.php?search=" } else { "https://en.wikipedia.org/w/index.php?search=" }),
         "maps" => ("Google Maps", "https://www.google.com/maps/search/"),
         "so" => ("Stack Overflow", "https://stackoverflow.com/search?q="),
         "crates" => ("crates.io", "https://crates.io/search?q="),
@@ -112,7 +127,7 @@ pub fn as_url(q: &str) -> Option<String> {
     }
     let host = q.split('/').next()?;
     let tld = host.rsplit('.').next()?;
-    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
+    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "ru", "su", "рф", "by", "kz"];
     (host.contains('.') && !host.starts_with('.') && known.contains(&tld)).then(|| format!("https://{q}"))
 }
 

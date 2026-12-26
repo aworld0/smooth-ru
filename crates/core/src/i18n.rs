@@ -12,24 +12,65 @@ pub fn polish() -> bool {
     POLISH.load(Ordering::Relaxed)
 }
 
+static RUSSIAN: AtomicBool = AtomicBool::new(false);
+
+pub fn set_russian(on: bool) {
+    RUSSIAN.store(on, Ordering::Relaxed);
+}
+pub fn russian() -> bool {
+    RUSSIAN.load(Ordering::Relaxed)
+}
+/// Whether numbers are written `1,5`.
+pub fn comma() -> bool {
+    polish() || russian()
+}
+/// Short signs, such as units, that other languages write the English way.
+pub fn sign(en: &'static str, ru: &'static str) -> &'static str {
+    if russian() {
+        ru
+    } else {
+        en
+    }
+}
+/// `ru.txt` has the texts of `pl.txt`, and the forms for `plural`: `app|apps = one|few|many`.
+fn russian_table() -> &'static HashMap<&'static str, &'static str> {
+    static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
+    T.get_or_init(|| include_str!("ru.txt").lines().filter_map(|l| l.split_once(" = ")).collect())
+}
+fn russian_plural(n: u64, one: &str, many: &str) -> Option<&'static str> {
+    let forms = russian_table().get(format!("{one}|{many}").as_str())?;
+    let i = match (n % 10, n % 100) {
+        (_, 11..=14) => 2,
+        (1, _) => 0,
+        (2..=4, _) => 1,
+        _ => 2,
+    };
+    forms.split('|').nth(i)
+}
+
 fn table() -> &'static HashMap<&'static str, &'static str> {
     static T: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
     T.get_or_init(|| include_str!("pl.txt").lines().filter_map(|l| l.split_once(" = ")).collect())
 }
 
 pub fn tr(en: &'static str) -> &'static str {
-    if polish() {
+    if russian() {
+        russian_table().get(en).copied().unwrap_or(en)
+    } else if polish() {
         table().get(en).copied().unwrap_or(en)
     } else {
         en
     }
 }
 pub fn known(en: &str) -> bool {
-    table().contains_key(en)
+    table().contains_key(en) && russian_table().contains_key(en)
 }
 
 /// `n` of something, with Polish plural forms: `plural(5, "app", "apps", ["aplikacja", "aplikacje", "aplikacji"])`.
 pub fn plural(n: u64, one: &str, many: &str, pl: [&str; 3]) -> String {
+    if let Some(word) = russian().then(|| russian_plural(n, one, many)).flatten() {
+        return format!("{n} {word}");
+    }
     let word = if polish() {
         match (n, n % 10, n % 100) {
             (1, ..) => pl[0],
@@ -51,15 +92,24 @@ const DAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
 const DAYS_PL: [&str; 7] = ["poniedziałek", "wtorek", "środa", "czwartek", "piątek", "sobota", "niedziela"];
 const SHORT_PL: [&str; 7] = ["pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz."];
 
+const MONTHS_RU: [&str; 12] = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
+const MONTHS_RU_NOM: [&str; 12] = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
+const DAYS_RU: [&str; 7] = ["понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье"];
+const SHORT_RU: [&str; 7] = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"];
+
 pub fn weekday(w: usize) -> &'static str {
-    if polish() {
+    if russian() {
+        DAYS_RU[w % 7]
+    } else if polish() {
         DAYS_PL[w % 7]
     } else {
         DAYS[w % 7]
     }
 }
 pub fn weekday_short(w: usize) -> &'static str {
-    if polish() {
+    if russian() {
+        SHORT_RU[w % 7]
+    } else if polish() {
         SHORT_PL[w % 7]
     } else {
         &DAYS[w % 7][..3]
@@ -67,7 +117,9 @@ pub fn weekday_short(w: usize) -> &'static str {
 }
 pub fn month(m: u8) -> &'static str {
     let i = (m.max(1) as usize - 1) % 12;
-    if polish() {
+    if russian() {
+        MONTHS_RU_NOM[i]
+    } else if polish() {
         MONTHS_PL_NOM[i]
     } else {
         MONTHS[i]
@@ -81,7 +133,9 @@ pub fn capital(s: &str) -> String {
 /// `Thursday, December 24` / `czwartek, 24 grudnia`.
 pub fn long_date(d: crate::date::Date) -> String {
     let i = (d.m.max(1) as usize - 1) % 12;
-    if polish() {
+    if russian() {
+        format!("{}, {} {}", weekday(d.weekday()), d.d, MONTHS_RU[i])
+    } else if polish() {
         format!("{}, {} {}", weekday(d.weekday()), d.d, MONTHS_PL[i])
     } else {
         format!("{}, {} {}", weekday(d.weekday()), MONTHS[i], d.d)

@@ -14,6 +14,10 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use windows::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, CREATE_NO_WINDOW, DETACHED_PROCESS};
 
+/// A folder with `release.json`, in the form GitHub answers, and `smooth.exe`. A build that is not the one on GitHub, such as
+/// a translated one, would otherwise be replaced by it. Set when building; without it new versions come from GitHub.
+const FEED: Option<&str> = option_env!("SMOOTH_FEED");
+
 /// What came of looking for a new version.
 pub enum Answer {
     Newest(Release),
@@ -53,6 +57,11 @@ fn gh(args: &[&str]) -> Option<Vec<u8>> {
 pub fn look(link: &Link) {
     let link = link.clone();
     thread("update", move || {
+        if let Some(dir) = FEED {
+            let text = std::fs::read_to_string(Path::new(dir).join("release.json")).ok();
+            link.send(Msg::Release(text.and_then(|t| release::read(&t)).map_or(Answer::Nothing, Answer::Newest)));
+            return;
+        }
         let path = format!("repos/{REPO}/releases/latest");
         let text = match web::get(&format!("https://api.github.com/{path}")) {
             Err(e) if web::missing(&e) => Ok(gh(&[&path]).map(|b| String::from_utf8_lossy(&b).into_owned())),
@@ -82,6 +91,10 @@ fn bytes(link: &Link, r: &Release) -> Result<Vec<u8>, String> {
             link.send(Msg::Fetched(p as f32 / 100.0));
         }
     };
+    if let Some(dir) = FEED {
+        let b = std::fs::read(Path::new(dir).join("smooth.exe")).map_err(|e| e.to_string())?;
+        return if b.len() as u64 == r.size && sha256(&b) == r.sum { Ok(b) } else { Err(tr("What arrived is not what was published").into()) };
+    }
     let b = match web::fetch(&r.url, LARGEST as usize, part) {
         Err(e) if web::missing(&e) => {
             let path = r.api.strip_prefix("https://api.github.com/").unwrap_or(&r.api);
