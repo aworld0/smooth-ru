@@ -138,6 +138,10 @@ pub struct Overlay {
     pub input: isize,
     gfx: Rc<Gfx>,
     _target: DesktopWindowTarget,
+    /// The window of the strip behind the bar. In one with the rest, whatever opens would let light from further away into
+    /// its blur; in its own it takes only what lies right behind.
+    under: isize,
+    _below: DesktopWindowTarget,
     /// The strip behind the whole bar, when that is wanted: its place, what is seen through it, and the tint.
     floor: [SpriteVisual; 3],
     /// Something above it moves all the time, so it is kept fresh all the time.
@@ -182,13 +186,19 @@ pub struct Overlay {
 
 impl Overlay {
     pub fn new(gfx: &Rc<Gfx>, st: &State, m: &Monitor) -> Result<Overlay> {
-        let (show, input) = win::pair(m.x, m.y, m.w, m.h)?;
-        Self::inside(gfx, st, m, show, input).inspect_err(|_| {
+        let h = Self::strip_height(st, m);
+        let under = win::pane(m.x, if st.cfg.bar.edge == Edge::Top { m.y } else { m.y + m.h - h }, m.w, h)?;
+        let (show, input) = win::pair(m.x, m.y, m.w, m.h).inspect_err(|_| win::destroy(under))?;
+        Self::inside(gfx, st, m, under, show, input).inspect_err(|_| {
             win::destroy(input);
             win::destroy(show);
+            win::destroy(under);
         })
     }
-    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, show: isize, input: isize) -> Result<Overlay> {
+    fn strip_height(st: &State, m: &Monitor) -> i32 {
+        (layout::STRIP * m.scale * st.cfg.general.size.factor()).round() as i32
+    }
+    fn inside(gfx: &Rc<Gfx>, st: &State, m: &Monitor, under: isize, show: isize, input: isize) -> Result<Overlay> {
         let scale = m.scale * st.cfg.general.size.factor();
         let c = &gfx.compositor;
         // Not the topmost layer: live pictures of windows go above it.
@@ -203,7 +213,8 @@ impl Overlay {
         floor[0].SetClip(&c.CreateInsetClip()?)?;
         floor[0].Children()?.InsertAtTop(&floor[1])?;
         floor[0].Children()?.InsertAtTop(&floor[2])?;
-        root.Children()?.InsertAtTop(&floor[0])?;
+        let below = unsafe { c.cast::<ICompositorDesktopInterop>()?.CreateDesktopWindowTarget(smooth_platform::util::hwnd(under), false)? };
+        below.SetRoot(&floor[0])?;
         root.Children()?.InsertAtTop(&touch.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
@@ -215,6 +226,8 @@ impl Overlay {
             input,
             gfx: gfx.clone(),
             _target: target,
+            under,
+            _below: below,
             floor,
             restless: Cell::new(false),
             bars,
@@ -292,17 +305,19 @@ impl Overlay {
     /// As high as the space that is kept free, so that it meets maximised windows without a gap.
     fn lay_floor(&self, st: &State) -> Result<()> {
         let on = st.cfg.bar.filled && self.side == Side::Here;
-        let (w, h) = (self.m.w as f32, (layout::STRIP * self.scale).round());
-        let y = if st.cfg.bar.edge == Edge::Top { 0.0 } else { self.m.h as f32 - h };
+        let (w, h) = (self.m.w as f32, Self::strip_height(st, &self.m) as f32);
         let [root, pane, tint] = &self.floor;
-        root.SetOffset(Vector3 { X: 0.0, Y: y, Z: 0.0 })?;
         root.SetSize(Vector2 { X: w, Y: h })?;
         tint.SetSize(Vector2 { X: w, Y: h })?;
         // The wallpaper is drawn as if the pane were the whole screen.
         let whole = matches!(self.style.backdrop, Backdrop::Wallpaper(_));
-        pane.SetOffset(Vector3 { X: 0.0, Y: if whole { -y } else { 0.0 }, Z: 0.0 })?;
+        let up = if whole && st.cfg.bar.edge == Edge::Bottom { h - self.m.h as f32 } else { 0.0 };
+        pane.SetOffset(Vector3 { X: 0.0, Y: up, Z: 0.0 })?;
         pane.SetSize(Vector2 { X: w, Y: if whole { self.m.h as f32 } else { h } })?;
-        root.SetIsVisible(on)?;
+        if root.IsVisible()? != on {
+            root.SetIsVisible(on)?;
+            win::visible(self.under, on);
+        }
         // On a strip of the same glass a shadow is only dirt, and what is behind has been blurred already. What has grown
         // into a panel lies above other things.
         let solid = matches!(self.style.backdrop, Backdrop::Solid);
@@ -796,6 +811,7 @@ impl Overlay {
     fn wake(&mut self) {
         self.hide_at = None;
         win::visible(self.show, true);
+        win::raise(self.under);
         win::raise(self.show);
         win::raise(self.input);
     }
@@ -942,6 +958,7 @@ impl Overlay {
     }
     pub fn raise(&self) {
         if self.side != Side::Gone {
+            win::raise(self.under);
             win::raise(self.show);
             win::raise(self.input);
         } else if !self.kept_off {
@@ -958,6 +975,7 @@ impl Drop for Overlay {
         crate::drop::refuse(self.input);
         win::destroy(self.input);
         win::destroy(self.show);
+        win::destroy(self.under);
     }
 }
 

@@ -251,6 +251,20 @@ pub fn host() -> Result<isize> {
     }
 }
 
+/// A window that only shows something and lets every click through.
+pub fn pane(x: i32, y: i32, w: i32, h: i32) -> Result<isize> {
+    unsafe {
+        let hi = GetModuleHandleW(None)?;
+        let style = WS_EX_NOREDIRECTIONBITMAP | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_LAYERED;
+        let p = CreateWindowExW(style, CLASS, w!(""), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None)?;
+        let _ = SetLayeredWindowAttributes(p, COLORREF(0), 255, LWA_ALPHA);
+        let on = BOOL(1);
+        use windows::Win32::Graphics::Dwm::*;
+        let _ = DwmSetWindowAttribute(p, DWMWA_USE_HOSTBACKDROPBRUSH, &on as *const _ as _, 4);
+        let _ = DwmSetWindowAttribute(p, DWMWA_EXCLUDED_FROM_PEEK, &on as *const _ as _, 4);
+        Ok(id(p))
+    }
+}
 /// A pair of windows covering one screen: one that shows things and lets every click through,
 /// and one that is invisible and takes the clicks, but only where something is shown.
 pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
