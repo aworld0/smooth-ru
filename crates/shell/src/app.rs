@@ -219,6 +219,8 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Windows has been asked for the pins of its Start menu.
+    start_asked: bool,
     quit: bool,
 }
 
@@ -309,6 +311,7 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            start_asked: false,
             quit: false,
         };
         a.tidy();
@@ -940,6 +943,10 @@ impl App {
                     self.dirty |= topic::ICONS;
                 }
                 st.apps = v;
+                // Until the first change Start takes over what Windows has pinned there.
+                if st.cfg.bar.start_pins.is_none() && !st.apps.is_empty() && !std::mem::replace(&mut self.start_asked, true) {
+                    jobs::start_pins(&self.link, st.apps.clone());
+                }
                 self.mend_pins();
                 self.windows();
                 self.refresh_search();
@@ -974,6 +981,11 @@ impl App {
                 st.shortcuts = v;
                 self.mend_pins();
                 self.windows();
+            }
+            Msg::StartPins(v) => {
+                if !v.is_empty() && st.cfg.bar.start_pins.is_none() {
+                    self.set(|c| c.bar.start_pins = Some(v));
+                }
             }
             Msg::Name(exe, name) => {
                 st.names.insert(exe, name);

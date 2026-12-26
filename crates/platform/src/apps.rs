@@ -3,7 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
 use crate::Post;
 use smooth_core::removal::{self, Entries, Entry, Remove};
-use smooth_core::tasks::Shortcut;
+use smooth_core::tasks::{self, Shortcut, StartPin};
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -361,6 +361,58 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
         }
         let plain = prop(&i, &PKEY_Link_Arguments).is_empty();
         (!id.is_empty()).then_some(Shortcut { id, program: if plain { target } else { String::new() }, file })
+    }
+}
+
+/// What is pinned in the Start menu of Windows 11, as ids of `apps`, in its order. Windows keeps the list in a form of
+/// its own and hands it out through a command of PowerShell only, which takes about a second.
+pub fn start_pins(apps: &[App]) -> Vec<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    if !crate::util::win11() {
+        return vec![];
+    }
+    let Some(root) = std::env::var_os("SystemRoot") else { return vec![] };
+    let file = crate::util::data_dir().join("start-layout.json");
+    let _ = std::fs::create_dir_all(crate::util::data_dir());
+    let _ = std::fs::remove_file(&file);
+    let ran = std::process::Command::new(PathBuf::from(root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+        .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Export-StartLayout -Path $env:SMOOTH_LAYOUT"])
+        .env("SMOOTH_LAYOUT", &file)
+        .creation_flags(CREATE_NO_WINDOW)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
+    let json = ran.ok().and_then(|_| std::fs::read_to_string(&file).ok()).unwrap_or_default();
+    let _ = std::fs::remove_file(&file);
+    let known: Vec<_> = apps.iter().map(|a| (a.id.as_str(), a.target.as_str(), a.name.as_str())).collect();
+    let mut out: Vec<String> = vec![];
+    for p in tasks::start_layout(&json) {
+        let s = match p {
+            StartPin::App(id) => Some(Shortcut { id, ..Default::default() }),
+            StartPin::Link(l) => link(&expand(&l)),
+        };
+        if let Some(id) = s.and_then(|s| tasks::start_pin(&s, &known)).filter(|id| !out.contains(id)) {
+            out.push(id);
+        }
+    }
+    out
+}
+/// A path with `%NAME%` at its beginning.
+fn expand(p: &str) -> String {
+    let parts = p.strip_prefix('%').and_then(|r| r.split_once('%'));
+    parts.and_then(|(n, rest)| Some(std::env::var(n).ok()? + rest)).unwrap_or_else(|| p.into())
+}
+fn link(file: &str) -> Option<Shortcut> {
+    if !Path::new(file).is_file() {
+        return None;
+    }
+    unsafe {
+        let i: IShellItem2 = SHCreateItemFromParsingName(&HSTRING::from(file), None).ok()?;
+        let plain = prop(&i, &PKEY_Link_Arguments).is_empty();
+        let program = if plain { prop(&i, &PKEY_Link_TargetParsingPath) } else { String::new() };
+        Some(Shortcut { id: prop(&i, &PKEY_AppUserModel_ID), program, file: file.into() })
     }
 }
 

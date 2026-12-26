@@ -47,6 +47,8 @@ pub enum Msg {
     AppsChanged,
     /// What is pinned to the Windows taskbar.
     Pins(Vec<smooth_core::tasks::Shortcut>),
+    /// What is pinned in the Start menu of Windows.
+    StartPins(Vec<String>),
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),
@@ -230,6 +232,10 @@ pub fn apps(link: &Link) {
             link.send(Msg::Apps(v));
         }
     });
+}
+pub fn start_pins(link: &Link, apps: Vec<os::apps::App>) {
+    let link = link.clone();
+    thread("start pins", move || link.send(Msg::StartPins(os::apps::start_pins(&apps))));
 }
 /// Remove an app, and tell when it is gone. An uninstaller asks questions and starts others to do the
 /// work, so what counts is the list of Windows. After ten minutes nobody waits any more.

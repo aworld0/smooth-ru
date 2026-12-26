@@ -140,6 +140,49 @@ pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> V
     out
 }
 
+/// Something pinned in the Start menu of Windows.
+#[derive(Clone, Debug, PartialEq)]
+pub enum StartPin {
+    App(String),
+    /// The file of a shortcut, with variables such as `%APPDATA%` in it.
+    Link(String),
+}
+
+/// The pins in what `Export-StartLayout` writes, in their order. What is in a folder there comes along without it.
+pub fn start_layout(json: &str) -> Vec<StartPin> {
+    fn walk(v: &serde_json::Value, out: &mut Vec<StartPin>) {
+        match v {
+            serde_json::Value::Array(a) => a.iter().for_each(|v| walk(v, out)),
+            serde_json::Value::Object(o) => {
+                for (k, v) in o {
+                    match (k.as_str(), v.as_str()) {
+                        ("packagedAppId" | "desktopAppId", Some(s)) => out.push(StartPin::App(s.into())),
+                        ("desktopAppLink", Some(s)) => out.push(StartPin::Link(s.into())),
+                        _ => walk(v, out),
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = vec![];
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(json.trim_start_matches('\u{feff}')) {
+        walk(&v["pinnedList"], &mut out);
+    }
+    out
+}
+
+/// The app a pin of the Start menu stands for. `apps` are `(id, program, name)`. A shortcut to something that is in no
+/// list of apps goes by its file; an app that is not there, such as an advertised one, is left out.
+pub fn start_pin(s: &Shortcut, apps: &[(&str, &str, &str)]) -> Option<String> {
+    let find = |f: &dyn Fn(&(&str, &str, &str)) -> bool| apps.iter().find(|a| f(a)).map(|a| a.0.to_string());
+    let name = s.file.rsplit('\\').next().and_then(|n| n.rsplit_once('.')).map_or("", |n| n.0);
+    find(&|a| a.0.eq_ignore_ascii_case(&s.id))
+        .or_else(|| find(&|a| !s.program.is_empty() && a.1.eq_ignore_ascii_case(&s.program)))
+        .or_else(|| find(&|a| !name.is_empty() && a.2.to_lowercase() == name.to_lowercase()))
+        .or_else(|| Some(s.file.clone()).filter(|f| !f.is_empty()))
+}
+
 /// A window that names itself like a shortcut on the taskbar belongs to that one: it is how the profiles of a browser
 /// stay apart. Apps in the list keep their own names.
 pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &str)]) -> Option<&'a str> {
@@ -258,5 +301,20 @@ mod tests {
         assert_eq!(match_app("", r"C:\L\Discord\app-1.0\Tool.exe", &apps), None);
         assert_eq!(match_app("Unknown", r"C:\L\tool.exe", &apps), None);
         assert_eq!(match_app("", "", &[("a", "")]), None);
+    }
+
+    #[test]
+    fn pins_of_the_start_menu() {
+        let json = "\u{feff}{\"pinnedList\":[{\"desktopAppLink\":\"%APPDATA%\\\\Телеграм.lnk\"},{\"packagedAppId\":\"Store!App\"},{\"secondaryTile\":{\"tileId\":\"x\"}},{\"folder\":[{\"desktopAppId\":\"In.Folder\"}]}]}";
+        assert_eq!(start_layout(json), [StartPin::Link("%APPDATA%\\Телеграм.lnk".into()), StartPin::App("Store!App".into()), StartPin::App("In.Folder".into())]);
+        assert!(start_layout("").is_empty() && start_layout("<xml/>").is_empty() && start_layout("[]").is_empty());
+
+        let apps = [("Store!App", "", "Store"), (r"{6D80}\Octo\Octo.exe", r"C:\Octo\Octo.exe", "Octo"), ("Auto.1", "", "Почта")];
+        let pin = |id: &str, program: &str, file: &str| start_pin(&Shortcut { id: id.into(), program: program.into(), file: file.into() }, &apps);
+        assert_eq!(pin("store!app", "", "").as_deref(), Some("Store!App"));
+        assert_eq!(pin(r"C:\octo\octo.exe", r"C:\octo\octo.exe", r"C:\Menu\Octo Browser.lnk").as_deref(), Some(r"{6D80}\Octo\Octo.exe"));
+        assert_eq!(pin("", "", r"C:\Menu\почта.lnk").as_deref(), Some("Auto.1"), "by name when it has arguments");
+        assert_eq!(pin("", r"D:\My.exe", r"C:\Menu\My.lnk").as_deref(), Some(r"C:\Menu\My.lnk"));
+        assert_eq!(pin("Not.Installed!App", "", ""), None);
     }
 }
