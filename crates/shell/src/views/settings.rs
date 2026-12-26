@@ -242,7 +242,7 @@ fn rows(l: &mut List, p: Page) {
                 );
             }
             l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
-            l.toggle(tr("Fill the strip behind the bar"), tr("A plain colour instead of the desktop"), cfg.bar.filled, |c| c.bar.filled ^= true);
+            l.toggle(tr("Fill the strip behind the bar"), tr("With the background chosen under Appearance"), cfg.bar.filled, |c| c.bar.filled ^= true);
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the edge of the screen to bring it back"),

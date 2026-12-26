@@ -137,8 +137,8 @@ pub struct Overlay {
     pub input: isize,
     gfx: Rc<Gfx>,
     _target: DesktopWindowTarget,
-    /// The colour behind the whole bar, when that is wanted.
-    floor: SpriteVisual,
+    /// The strip behind the whole bar, when that is wanted: its place, what is seen through it, and the tint.
+    floor: [SpriteVisual; 3],
     /// The islands, and what opens above them.
     bars: ContainerVisual,
     panels: ContainerVisual,
@@ -195,9 +195,12 @@ impl Overlay {
         let (bars, panels) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
         let glow = st.pal.accent;
         let touch = Touch::new(gfx, (620.0 * scale, 150.0 * scale), glow.alpha(0.55))?;
-        let floor = c.CreateSpriteVisual()?;
-        floor.SetIsVisible(false)?;
-        root.Children()?.InsertAtTop(&floor)?;
+        let floor = [c.CreateSpriteVisual()?, c.CreateSpriteVisual()?, c.CreateSpriteVisual()?];
+        floor[0].SetIsVisible(false)?;
+        floor[0].SetClip(&c.CreateInsetClip()?)?;
+        floor[0].Children()?.InsertAtTop(&floor[1])?;
+        floor[0].Children()?.InsertAtTop(&floor[2])?;
+        root.Children()?.InsertAtTop(&floor[0])?;
         root.Children()?.InsertAtTop(&touch.visual)?;
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
@@ -269,6 +272,7 @@ impl Overlay {
             None => Backdrop::Live,
         };
         self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st))?;
+        self.paint_floor(st)?;
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
@@ -280,16 +284,28 @@ impl Overlay {
     /// As high as the space that is kept free, so that it meets maximised windows without a gap.
     fn lay_floor(&self, st: &State) -> Result<()> {
         let on = st.cfg.bar.filled && self.side == Side::Here;
-        if on {
-            let h = (layout::STRIP * self.scale).round();
-            let y = if st.cfg.bar.edge == Edge::Top { 0.0 } else { self.m.h as f32 - h };
-            // Darker than the islands, or they would melt into it.
-            let col = st.pal.solid.mix(smooth_core::color::Color::BLACK, if st.pal.dark { 0.4 } else { 0.1 });
-            self.floor.SetOffset(Vector3 { X: 0.0, Y: y, Z: 0.0 })?;
-            self.floor.SetSize(Vector2 { X: self.m.w as f32, Y: h })?;
-            self.floor.SetBrush(&self.gfx.compositor.CreateColorBrushWithColor(ui_color(col))?)?;
-        }
-        self.floor.SetIsVisible(on)
+        let (w, h) = (self.m.w as f32, (layout::STRIP * self.scale).round());
+        let y = if st.cfg.bar.edge == Edge::Top { 0.0 } else { self.m.h as f32 - h };
+        let [root, pane, tint] = &self.floor;
+        root.SetOffset(Vector3 { X: 0.0, Y: y, Z: 0.0 })?;
+        root.SetSize(Vector2 { X: w, Y: h })?;
+        tint.SetSize(Vector2 { X: w, Y: h })?;
+        // The wallpaper is drawn as if the pane were the whole screen.
+        let whole = matches!(self.style.backdrop, Backdrop::Wallpaper(_));
+        pane.SetOffset(Vector3 { X: 0.0, Y: if whole { -y } else { 0.0 }, Z: 0.0 })?;
+        pane.SetSize(Vector2 { X: w, Y: if whole { self.m.h as f32 } else { h } })?;
+        root.SetIsVisible(on)
+    }
+    /// The same glass as the islands, but clearer, so that they stand out.
+    fn paint_floor(&self, st: &State) -> Result<()> {
+        let (c, p) = (&self.gfx.compositor, &st.pal);
+        let solid = p.solid.mix(smooth_core::color::Color::BLACK, if p.dark { 0.4 } else { 0.1 });
+        let [_, pane, tint] = &self.floor;
+        pane.SetBrush(&self.style.brush(c, p, solid)?)?;
+        let col = p.tint.1.alpha(p.tint.1.a * 0.5);
+        tint.SetBrush(&c.CreateColorBrushWithColor(ui_color(col))?)?;
+        tint.SetIsVisible(!matches!(self.style.backdrop, Backdrop::Solid))?;
+        self.lay_floor(st)
     }
 
     /// Keep maximised windows off the bar.

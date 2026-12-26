@@ -512,4 +512,4 @@ reset left to use|resets left to use = сброс в запасе|сброса �
 Transparency is off in Windows = В Windows выключена прозрачность
 So the live background is a plain colour = Поэтому «Живой» выглядит сплошным
 Fill the strip behind the bar = Залить полосу под панелью
-A plain colour instead of the desktop = Ровный цвет вместо рабочего стола
+With the background chosen under Appearance = Тем же фоном, что во «Внешнем виде»

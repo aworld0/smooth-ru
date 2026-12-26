@@ -57,6 +57,24 @@ impl GlassStyle {
         nine.SetSource(layer.brush())?;
         Ok(GlassStyle { backdrop, shadow: nine, shadow_reach: reach })
     }
+    /// What is seen through the glass, or `solid` where nothing is.
+    pub fn brush(&self, c: &Compositor, p: &Palette, solid: Color) -> Result<CompositionBrush> {
+        match &self.backdrop {
+            Backdrop::Live => {
+                if let Ok(behind) = c.CreateHostBackdropBrush() {
+                    // Raw blur washes colours out; put some life back.
+                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
+                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
+                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
+                    brush.SetSourceParameter(h!("behind"), &behind)?;
+                    return brush.cast();
+                }
+                c.CreateColorBrushWithColor(ui_color(solid))?.cast()
+            }
+            Backdrop::Wallpaper(b) => Ok(b.clone()),
+            Backdrop::Solid => c.CreateColorBrushWithColor(ui_color(solid))?.cast(),
+        }
+    }
 }
 
 fn shadow_pixels(n: u32, reach: f32, corner: f32, strength: f32) -> Vec<u8> {
@@ -203,22 +221,7 @@ impl Glass {
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
         let c = &self.gfx.compositor;
-        match &s.backdrop {
-            Backdrop::Live => {
-                if let Ok(behind) = c.CreateHostBackdropBrush() {
-                    // Raw blur washes colours out; put some life back.
-                    let src = CompositionEffectSourceParameter::Create(h!("behind"))?;
-                    let fx = Effect::saturation(src.cast::<IGraphicsEffectSource>()?, if p.dark { 1.55 } else { 1.35 });
-                    let brush = c.CreateEffectFactory(&fx)?.CreateBrush()?;
-                    brush.SetSourceParameter(h!("behind"), &behind)?;
-                    self.backdrop.SetBrush(&brush)?;
-                } else {
-                    self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?;
-                }
-            }
-            Backdrop::Wallpaper(b) => self.backdrop.SetBrush(b)?,
-            Backdrop::Solid => self.backdrop.SetBrush(&c.CreateColorBrushWithColor(ui_color(p.solid))?)?,
-        }
+        self.backdrop.SetBrush(&s.brush(c, p, p.solid)?)?;
         if let Some(f) = &*self.frost.borrow() {
             let live = matches!(s.backdrop, Backdrop::Live);
             if live {

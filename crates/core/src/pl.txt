@@ -504,4 +504,4 @@ They wait in the pill for a moment, to be dragged where you need them = Czekają
 Transparency is off in Windows = Przezroczystość jest wyłączona w Windows
 So the live background is a plain colour = Dlatego tło na żywo jest jednolite
 Fill the strip behind the bar = Wypełnij pas za paskiem
-A plain colour instead of the desktop = Jednolity kolor zamiast pulpitu
+With the background chosen under Appearance = Tłem wybranym w Wyglądzie

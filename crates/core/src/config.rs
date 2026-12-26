@@ -181,7 +181,7 @@ pub struct Bar {
     pub hide: Hide,
     /// Only while the bar never hides.
     pub reserve_space: bool,
-    /// A plain colour from side to side behind the bar, in place of the desktop.
+    /// Glass from side to side behind the bar, in place of the desktop.
     pub filled: bool,
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
