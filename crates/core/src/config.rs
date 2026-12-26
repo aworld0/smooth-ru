@@ -57,7 +57,7 @@ choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Lang { Auto, En, Pl, Ru });
 choice!(Size { Normal, Small, Large, Larger });
-choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(Engine { Google, DuckDuckGo, Bing, Brave, Yandex });
 
 impl Size {
     pub fn factor(self) -> f32 {
@@ -77,6 +77,7 @@ impl Engine {
             Engine::DuckDuckGo => "https://duckduckgo.com/?q=",
             Engine::Bing => "https://www.bing.com/search?q=",
             Engine::Brave => "https://search.brave.com/search?q=",
+            Engine::Yandex => "https://yandex.ru/search/?text=",
         };
         format!("{base}{}", crate::search::encode(q))
     }
@@ -86,6 +87,7 @@ impl Engine {
             Engine::DuckDuckGo => "DuckDuckGo",
             Engine::Bing => "Bing",
             Engine::Brave => "Brave",
+            Engine::Yandex => crate::i18n::sign("Yandex", "Яндекс"),
         }
     }
 }
