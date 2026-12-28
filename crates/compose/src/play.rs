@@ -26,6 +26,8 @@ pub struct Carrier {
     pub visual: ContainerVisual,
     /// From when on nothing of it can be seen.
     gone: Cell<Option<Instant>>,
+    /// When it has come to rest after coming out.
+    still: Cell<Option<Instant>>,
 }
 
 impl Carrier {
@@ -33,7 +35,7 @@ impl Carrier {
         let visual = gfx.compositor.CreateContainerVisual()?;
         visual.Children()?.InsertAtTop(&glass.root)?;
         glass.rest(&visual.cast()?)?;
-        Ok(Carrier { visual, gone: Cell::new(None) })
+        Ok(Carrier { visual, gone: Cell::new(None), still: Cell::new(None) })
     }
     /// Out of sight, at once.
     pub fn stow(&self) -> Result<()> {
@@ -45,10 +47,25 @@ impl Carrier {
         let hidden = self.gone.take().is_some_and(|t| Instant::now() >= t);
         let start = |v| hidden.then_some(v);
         let after = if hidden { after } else { Duration::ZERO };
+        self.still.set(Some(Instant::now() + after + Carrier::TRAVEL));
         go(&self.visual, h!("Offset.X"), start(from.x), 0.0, on, after)?;
         go(&self.visual, h!("Offset.Y"), start(from.y), 0.0, on, after)?;
         scale(&self.visual, start(from.scale), 1.0, on, after)?;
         fade(&self.visual, start(0.0), 1.0, time, after)
+    }
+    /// How long the slowest way out takes, with some to spare.
+    pub const TRAVEL: Duration = Duration::from_millis(1200);
+    /// Is it out, and has it had the time to get there?
+    pub fn arrived(&self, now: Instant) -> bool {
+        self.gone.get().is_none() && self.still.get().is_none_or(|t| now >= t)
+    }
+    /// Put it where it should have come to rest. While the screens are off or locked, the compositor can lose a part
+    /// of an animation without saying so, and an island would stay as narrow as it set out.
+    pub fn rest(&self) -> Result<()> {
+        go(&self.visual, h!("Offset.X"), None, 0.0, None, Duration::ZERO)?;
+        go(&self.visual, h!("Offset.Y"), None, 0.0, None, Duration::ZERO)?;
+        scale(&self.visual, None, 1.0, None, Duration::ZERO)?;
+        fade(&self.visual, None, 1.0, Duration::ZERO, Duration::ZERO)
     }
     /// Go there and disappear.
     pub fn leave(&self, to: Away, on: Option<Spring>, after: Duration, time: Duration) -> Result<()> {

@@ -320,6 +320,13 @@ impl Glass {
         }
         Ok(())
     }
+    /// Say once more where everything is that has stopped moving, in case the compositor missed it.
+    pub fn confirm(&self, now: Instant) -> Result<()> {
+        for (name, a) in NAMES.iter().zip(self.values.borrow().iter()).filter(|(_, a)| a.settled(now)) {
+            put(&self.props, name, a.target())?;
+        }
+        Ok(())
+    }
     /// Where it is on screen right now.
     pub fn shape(&self, now: Instant) -> Shape {
         let v = self.values.borrow();

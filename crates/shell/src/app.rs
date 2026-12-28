@@ -797,6 +797,13 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    // The second look is for screens that take their time to wake up.
+                    for s in &mut self.screens {
+                        s.confirm_in(Duration::from_millis(1500));
+                        s.confirm_in(Duration::from_secs(6));
+                    }
+                }
             }
             Ev::Power => {
                 if self.power() {

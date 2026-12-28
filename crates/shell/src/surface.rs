@@ -572,6 +572,14 @@ impl Page {
         }
         Ok(())
     }
+    /// All of them out and at rest, whatever has become of `emerge`.
+    pub fn emerged(&self) -> Result<()> {
+        for (_, p) in self.sprites.values().filter(|l| l.sprite.magnify).filter_map(|l| l.pic.as_ref()) {
+            go(&p.visual, h!("Offset.Y"), None, 0.0, None, Duration::ZERO)?;
+            scale(&p.visual, None, 1.0, None, Duration::ZERO)?;
+        }
+        Ok(())
+    }
     /// The mark lies on its side while Start is open.
     pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
         if std::mem::replace(&mut self.turned, on) == on {

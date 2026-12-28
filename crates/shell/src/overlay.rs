@@ -167,6 +167,8 @@ pub struct Overlay {
     pub bar: Vec<(Island, Surface)>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
+    /// When to make sure that the islands are where they belong.
+    confirm_at: Vec<Instant>,
     pop: Option<Surface>,
     sheet: Option<Surface>,
     menu: Option<Surface>,
@@ -270,6 +272,7 @@ impl Overlay {
             strip_at: None,
             bar: vec![],
             carriers: vec![],
+            confirm_at: vec![],
             pop: None,
             sheet: None,
             menu: None,
@@ -929,6 +932,9 @@ impl Overlay {
             self.alone = alone;
         }
         let time = self.carry(st, motion, from, |i| Some(side.shows(i)).filter(|on| *on != was.shows(i)));
+        if side != Side::Gone {
+            self.confirm_in(Carrier::TRAVEL + motion.wave(f32::MAX) + Duration::from_millis(50));
+        }
         if side == Side::Gone {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
@@ -1044,6 +1050,21 @@ impl Overlay {
         win::visible(self.input, !gone);
     }
 
+    /// Look after a while whether the islands got to their places.
+    pub fn confirm_in(&mut self, after: Duration) {
+        self.confirm_at.push(Instant::now() + after);
+    }
+    fn confirm(&self, now: Instant) {
+        for (i, s) in &self.bar {
+            if self.carriers.iter().any(|c| c.0 == *i && c.1.arrived(now) && c.1.rest().is_ok()) {
+                let _ = s.glass.confirm(now);
+                if *i == Island::Apps {
+                    let _ = s.page.emerged();
+                }
+            }
+        }
+    }
+
     /// Finish what was scheduled. Returns when to look again.
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
         let mut next: Option<Instant> = None;
@@ -1088,6 +1109,11 @@ impl Overlay {
             win::visible(self.show, false);
         }
         soon(self.hide_at);
+        if self.confirm_at.iter().any(|t| now >= *t) {
+            self.confirm_at.retain(|t| now < *t);
+            self.confirm(now);
+        }
+        soon(self.confirm_at.iter().min().copied());
         next
     }
     pub fn raise(&self) {
