@@ -26,15 +26,17 @@ fn understands_russian() {
 }
 #[test]
 fn the_wrong_layout() {
-    assert!(search::score("ыеуфь", "Steam").is_some());
-    assert!(search::score("ntktuhfv", "Телеграм").is_some());
-    assert!(search::score("ntktuhfv", "Телеграм Desktop").is_some());
-    assert!(search::score(",kjryjn", "Блокнот").is_some());
-    assert!(search::score("steam", "Steam") > search::score("ыеуфь", "Steam"));
+    let meant = |q: &str, name: &str| search::other_layout(q).and_then(|o| search::score_exact(&o, name));
+    for (q, name) in [("ыеуфь", "Steam"), ("ntktuhfv", "Телеграм"), ("ntktuhfv", "Телеграм Desktop"), (",kjryjn", "Блокнот")] {
+        assert!(meant(q, name).is_some(), "{q}");
+    }
+    assert!(search::score("steam", "Steam").is_some() && search::score("ыеуфь", "Steam").is_none());
 }
 #[test]
 fn searches_with_yandex() {
+    set_language("ru");
     let e: smooth_core::config::Engine = serde_json::from_str("\"yandex\"").unwrap();
-    assert_eq!(e.url("кот и"), "https://yandex.ru/search/?text=%D0%BA%D0%BE%D1%82%20%D0%B8");
+    let web = smooth_core::config::SearchCfg { engine: e, ..Default::default() };
+    assert_eq!(web.web("кот и"), ("Яндекс", "https://yandex.ru/search/?text=%D0%BA%D0%BE%D1%82%20%D0%B8".into()));
     assert_eq!(search::shortcut("я кот").unwrap().1, "https://yandex.ru/search/?text=%D0%BA%D0%BE%D1%82");
 }

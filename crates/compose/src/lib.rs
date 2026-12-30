@@ -6,9 +6,10 @@ pub mod glass;
 pub mod painter;
 pub mod parts;
 pub mod play;
+pub mod reading;
 pub mod thumbs;
 
 pub use gfx::{Gfx, Layer};
-pub use glass::{ui_color, Backdrop, Glass, GlassStyle, Shape};
+pub use glass::{Backdrop, Glass, GlassStyle, Shape};
 pub use painter::{Align, Bitmap, Painter, TextStyle};
-pub use thumbs::{Desk, Thumbs};
+pub use thumbs::Thumbs;

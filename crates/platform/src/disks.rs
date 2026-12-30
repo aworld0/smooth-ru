@@ -93,7 +93,7 @@ pub fn find(query: &str, max: usize, wanted: &dyn Fn() -> bool) -> Option<Vec<Hi
     let all = |q: &str| k.disks.iter().flat_map(|d| d.names.find(q, max * 4).into_iter().map(|(id, s)| (d.letter, id, s))).collect::<Vec<_>>();
     let (mut q, mut v) = (query.to_string(), all(query));
     if v.is_empty() && query.chars().count() >= 3 {
-        q = other_layout(query);
+        q = other_layout(query).unwrap_or_default();
         v = all(&q);
     }
     drop(k);
@@ -109,8 +109,8 @@ pub fn find(query: &str, max: usize, wanted: &dyn Fn() -> bool) -> Option<Vec<Hi
         })
         .collect();
     hits.sort_by_key(|h| -h.0);
-    // Below everything else that can be found, the search in the web with its 40 too.
-    Some(hits.into_iter().zip((0..40).rev()).take(max).map(|((_, h), score)| Hit { score, ..h }).collect())
+    // Below everything else that can be found, the search in the web and what is alike but for a slip too.
+    Some(hits.into_iter().zip((-40..0).rev()).take(max).map(|((_, h), score)| Hit { score, ..h }).collect())
 }
 /// Shortcuts to apps are found as apps, and nobody means the wastebasket.
 const OF_NO_USE: [&str; 4] = [r"\Start Menu\", r":\$Recycle.Bin\", r":\$Extend\", r":\System Volume Information\"];
