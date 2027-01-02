@@ -1,6 +1,7 @@
 //! What makes the bar feel alive: coming out from under the pointer, icons that give way and hop,
 //! light spreading from a click. All of it runs in the compositor. Sizes are physical pixels.
 use crate::glass::{fade, fade_late, go, go_at, scale, single, span, ui_color, Glass};
+use crate::springs::{run, swing};
 use crate::{Bitmap, Gfx, Painter};
 use smooth_motion::Spring;
 use smooth_shapes::color::Color;
@@ -26,8 +27,6 @@ pub struct Carrier {
     pub visual: ContainerVisual,
     /// From when on nothing of it can be seen.
     gone: Cell<Option<Instant>>,
-    /// When it has come to rest after coming out.
-    still: Cell<Option<Instant>>,
 }
 
 impl Carrier {
@@ -35,7 +34,7 @@ impl Carrier {
         let visual = gfx.compositor.CreateContainerVisual()?;
         visual.Children()?.InsertAtTop(&glass.root)?;
         glass.rest(&visual.cast()?)?;
-        Ok(Carrier { visual, gone: Cell::new(None), still: Cell::new(None) })
+        Ok(Carrier { visual, gone: Cell::new(None) })
     }
     /// Out of sight, at once.
     pub fn stow(&self) -> Result<()> {
@@ -47,25 +46,23 @@ impl Carrier {
         let hidden = self.gone.take().is_some_and(|t| Instant::now() >= t);
         let start = |v| hidden.then_some(v);
         let after = if hidden { after } else { Duration::ZERO };
-        self.still.set(Some(Instant::now() + after + Carrier::TRAVEL));
         go(&self.visual, h!("Offset.X"), start(from.x), 0.0, on, after)?;
         go(&self.visual, h!("Offset.Y"), start(from.y), 0.0, on, after)?;
         scale(&self.visual, start(from.scale), 1.0, on, after)?;
         fade(&self.visual, start(0.0), 1.0, time, after)
     }
-    /// How long the slowest way out takes, with some to spare.
-    pub const TRAVEL: Duration = Duration::from_millis(1200);
-    /// Is it out, and has it had the time to get there?
-    pub fn arrived(&self, now: Instant) -> bool {
-        self.gone.get().is_none() && self.still.get().is_none_or(|t| now >= t)
-    }
-    /// Put it where it should have come to rest. While the screens are off or locked, the compositor can lose a part
-    /// of an animation without saying so, and an island would stay as narrow as it set out.
-    pub fn rest(&self) -> Result<()> {
-        go(&self.visual, h!("Offset.X"), None, 0.0, None, Duration::ZERO)?;
-        go(&self.visual, h!("Offset.Y"), None, 0.0, None, Duration::ZERO)?;
-        scale(&self.visual, None, 1.0, None, Duration::ZERO)?;
-        fade(&self.visual, None, 1.0, Duration::ZERO, Duration::ZERO)
+    /// Put it where it is by now, for the reason `Glass::settle` gives.
+    pub fn settle(&self) -> Result<()> {
+        let v = &self.visual;
+        match self.gone.get() {
+            Some(t) if Instant::now() < t => Ok(()),
+            Some(_) => fade(v, None, 0.0, Duration::ZERO, Duration::ZERO),
+            None => {
+                crate::parts::glide(v, 0.0, 0.0, None)?;
+                scale(v, None, 1.0, None, Duration::ZERO)?;
+                fade(v, None, 1.0, Duration::ZERO, Duration::ZERO)
+            }
+        }
     }
     /// Go there and disappear. `run_up`: see `Motion`.
     pub fn leave(&self, to: Away, on: Option<Spring>, after: Duration, time: Duration, run_up: Option<f32>) -> Result<()> {
@@ -93,7 +90,7 @@ pub fn hop(v: &Visual, to: (f32, f32), time: Duration) -> Result<()> {
             a.InsertKeyFrameWithEasingFunction(*t, *x, *e)?;
         }
         a.SetDuration(span(time))?;
-        v.StartAnimation(name, &a)
+        run(&v.cast()?, name, &a)
     };
     let (way, to, wide, high) = if to.0 != 0.0 { (h!("Offset.X"), to.0, h!("Scale.Y"), h!("Scale.X")) } else { (h!("Offset.Y"), to.1, h!("Scale.X"), h!("Scale.Y")) };
     move_through(way, &[(0.08, 0.0, &fall), (0.36, to, &rise), (0.64, 0.0, &fall), (0.80, to * 0.16, &rise), (1.0, 0.0, &fall)])?;
@@ -109,7 +106,7 @@ pub fn dip(v: &Visual, to: (f32, f32), on: Option<Spring>) -> Result<()> {
     a.SetPeriod(span(s.period()))?;
     a.SetFinalValue(&single(0.0)?)?;
     a.SetInitialVelocity(down * s.omega * 1.7)?;
-    v.StartAnimation(way, &a)?;
+    swing(&v.cast()?, way, &a, s, 0.0, Duration::ZERO)?;
     scale(v, None, 1.0, on, Duration::ZERO)
 }
 
